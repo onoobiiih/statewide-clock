@@ -110,7 +110,7 @@ export default function EmployeeEdit() {
   };
 
   const memberFields = () => ({
-    employee_number: f.employee_number.trim() || null, job_title: f.job_title.trim() || null, department: f.department.trim() || null,
+    job_title: f.job_title.trim() || null, department: f.department.trim() || null,
     specialty: f.specialty.trim() || null, hire_date: f.hire_date, employment_type: f.employment_type,
     hourly_rate: Number(f.hourly_rate.replace(',', '.') || 0), supervisor_id: f.supervisor_id, team_id: f.team_id, schedule: f.schedule,
     custom_fields: Object.fromEntries(f.custom_fields.filter((c) => c.key.trim()).map((c) => [c.key.trim(), c.value])),
@@ -123,7 +123,7 @@ export default function EmployeeEdit() {
     try {
       if (isNew) {
         const { r, e } = await callAdmin({
-          action: 'create', username: f.username.trim().toLowerCase() || undefined, password: f.password || undefined, full_name: f.full_name.trim(),
+          action: 'create', full_name: f.full_name.trim(),
           email: f.email.trim() || undefined, phone: f.phone.trim() || null, avatar_path: f.avatar_path, language: f.language,
           role: canRoles ? f.role : 'employee', permissions: canRoles ? f.permissions : {}, site_ids: f.site_ids, ...memberFields(),
         });
@@ -191,7 +191,7 @@ export default function EmployeeEdit() {
         {section(t('employees.identity'), <>
           <Field label={t('employees.full_name')} value={f.full_name} onChangeText={(v) => set('full_name', v)} editable={canManage} />
           <Row gap={2}>
-            <Field style={{ flex: 1 }} label={t('employees.number')} value={f.employee_number} onChangeText={(v) => set('employee_number', v)} editable={canManage} />
+            <Field style={{ flex: 1 }} label={t('employees.number')} value={f.employee_number || t('employees.id_auto')} editable={false} />
             <Field style={{ flex: 1 }} label={t('employees.phone')} value={f.phone} onChangeText={(v) => set('phone', v)} keyboardType="phone-pad" editable={canManage} />
           </Row>
           {isNew && <Field label={t('employees.email_optional')} value={f.email} onChangeText={(v) => set('email', v)} autoCapitalize="none" keyboardType="email-address" />}
@@ -238,10 +238,6 @@ export default function EmployeeEdit() {
 
         {isNew && section(t('employees.access'), <>
           <Banner tone="info" icon="key-outline" text={t('employees.auto_login', { user: autoHandle(f.full_name, company?.code) })} />
-          <Field label={t('employees.username_optional')} value={f.username} onChangeText={(v) => set('username', v.toLowerCase())} autoCapitalize="none" autoCorrect={false}
-            placeholder={autoHandle(f.full_name, company?.code).toLowerCase()} />
-          <Field label={t('employees.initial_password_optional')} value={f.password} onChangeText={(v) => set('password', v)} autoCapitalize="none" />
-          <Body muted style={{ fontSize: 12 }}>{t('employees.password_auto')}</Body>
         </>)}
 
         {section(t('employees.schedule'), <>

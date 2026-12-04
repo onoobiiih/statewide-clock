@@ -58,6 +58,7 @@ export default function Access() {
       <div class="box">
         <div class="k">${esc(t('access.app'))}</div><div class="v">${esc(a.app_url)}</div>
         <div class="k">${esc(synthetic ? t('auth.username') : t('auth.email'))}</div><div class="v">${esc(synthetic ? a.username : a.login_email)}</div>
+        ${a.employee_id ? `<div class="k">${esc(t('employees.number'))}</div><div class="v">${esc(a.employee_id)}</div>` : ''}
         ${a.temporary_password ? `<div class="k">${esc(t('access.temp_password'))}</div><div class="v">${esc(a.temporary_password)}</div>` : ''}
       </div>
       <ol>
@@ -84,6 +85,7 @@ export default function Access() {
           <Label>{t('access.credentials')}</Label>
           <Cred label={t('access.app')} value={a.app_url} />
           {synthetic ? <Cred label={t('auth.username')} value={a.username} /> : <Cred label={t('auth.email')} value={a.login_email} />}
+          {a.employee_id ? <Cred label={t('employees.number')} value={a.employee_id} /> : null}
           {a.temporary_password && (
             <Row style={{ justifyContent: 'space-between' }}>
               <Cred label={t('access.temp_password')} value={showPw ? a.temporary_password : '••••••••••'} />

@@ -566,6 +566,7 @@ export const es: Record<keyof typeof en, string> = {
   'setup.password_rule': "Usa al menos 10 caracteres con letras y números.",
   'error.setup_closed': "El Super Admin ya fue creado.",
   'error.invalid_setup_code': "Código de configuración no válido.",
-  'employees.auto_login': "El usuario será {user} (el sistema agrega un número si ya existe). Contraseña: {user} + un número, ej.: Marcelosw8039.87 — en el primer acceso el empleado crea la suya.",
   'employees.username_optional': "Usuario personalizado (opcional)",
+  'employees.id_auto': "Generado automáticamente",
+  'employees.auto_login': "Usuario: {user} · ID del empleado: aleatorio, generado por el sistema · Contraseña inicial: usuario + ID (ej.: Marcelosw8039.87). En el primer acceso el empleado crea la suya.",
 };

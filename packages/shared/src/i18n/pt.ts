@@ -147,7 +147,7 @@ export const pt: Record<keyof typeof en, string> = {
 
   'employees.title': 'Funcionário', 'employees.new': 'Novo funcionário', 'employees.count': '{n} cadastrados', 'employees.active': 'Ativos', 'employees.inactive': 'Inativos / bloqueados',
   'employees.empty': 'Nenhum funcionário.', 'employees.blocked': 'Bloqueado', 'employees.photo': 'Alterar foto', 'employees.full_name': 'Nome completo',
-  'employees.number': 'Nº de identificação', 'employees.rate': 'Valor por hora (USD)', 'employees.phone': 'Telefone', 'employees.job_title': 'Cargo',
+  'employees.number': 'ID do funcionário', 'employees.rate': 'Valor por hora (USD)', 'employees.phone': 'Telefone', 'employees.job_title': 'Cargo',
   'employees.team': 'Equipe', 'employees.new_team': 'Nome da nova equipe', 'employees.access': 'Acesso', 'employees.initial_password': 'Senha inicial',
   'employees.password_rule': 'Mínimo de 8 caracteres, com letras e números. O funcionário deverá trocá-la no primeiro acesso.',
   'employees.schedule': 'Horário de trabalho', 'employees.day_off': 'Folga', 'employees.sites': 'Locais de trabalho autorizados', 'employees.create': 'Cadastrar funcionário',
@@ -566,6 +566,7 @@ export const pt: Record<keyof typeof en, string> = {
   'setup.password_rule': "Use pelo menos 10 caracteres com letras e números.",
   'error.setup_closed': "O Super Admin já foi criado.",
   'error.invalid_setup_code': "Código de configuração inválido.",
-  'employees.auto_login': "O login será {user} (o sistema acrescenta um número se já existir). Senha: {user} + um número, ex.: Marcelosw8039.87 — no primeiro acesso o funcionário cria a própria senha.",
   'employees.username_optional': "Usuário personalizado (opcional)",
+  'employees.id_auto': "Gerado automaticamente",
+  'employees.auto_login': "Login: {user} · ID do funcionário: aleatório, gerado pelo sistema · Senha inicial: login + ID (ex.: Marcelosw8039.87). No primeiro acesso o funcionário cria a própria senha.",
 };

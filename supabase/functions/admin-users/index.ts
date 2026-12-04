@@ -37,13 +37,11 @@ function prettyHandle(username: string, code: string) {
   const m = username.match(new RegExp(`^([a-z]+)${pre}(\\d*)$`));
   return m ? m[1].charAt(0).toUpperCase() + m[1].slice(1) + pre.toUpperCase() + m[2] : username;
 }
-/** Marcelosw + 4 digits + "." + 2 digits, e.g. Marcelosw8039.87 — must be changed on first sign-in */
-function handlePassword(username: string) {
-  const r = crypto.getRandomValues(new Uint32Array(2));
-  return `${username.charAt(0).toUpperCase() + username.slice(1)}${String(1000 + (r[0] % 9000))}.${String(r[1] % 100).padStart(2, "0")}`;
-}
+/** Initial password = login name + the random Employee ID, e.g. Marcelosw + 8039.87 → Marcelosw8039.87 (changed on first sign-in) */
+const handlePassword = (username: string, employeeId: string) =>
+  `${username.charAt(0).toUpperCase() + username.slice(1)}${employeeId}`;
 
-const MEMBER_FIELDS = ["employee_number", "job_title", "department", "specialty", "hire_date", "employment_type",
+const MEMBER_FIELDS = ["job_title", "department", "specialty", "hire_date", "employment_type",
   "hourly_rate", "supervisor_id", "team_id", "schedule", "custom_fields"] as const;
 const pick = (src: Record<string, unknown>, keys: readonly string[]) =>
   Object.fromEntries(keys.filter((k) => k in src).map((k) => [k, src[k] === "" ? null : src[k]]));
@@ -89,9 +87,9 @@ Deno.serve(async (req) => {
     });
     return error ? null : data.properties?.action_link ?? null;
   }
-  function accessPayload(username: string, email: string, password: string | null, link: string | null, full_name: string) {
+  function accessPayload(username: string, email: string, password: string | null, link: string | null, full_name: string, employee_id?: string | null) {
     return {
-      full_name, company_name: company!.trade_name, company_code: company!.code, username: prettyHandle(username, company!.code),
+      full_name, employee_id: employee_id ?? null, company_name: company!.trade_name, company_code: company!.code, username: prettyHandle(username, company!.code),
       login_email: email, temporary_password: password, activation_link: link, app_url: EMPLOYEE_APP_URL,
     };
   }
@@ -117,9 +115,10 @@ Deno.serve(async (req) => {
         const role = ROLES.includes(b.role) ? b.role : "employee";
         if (role === "owner") return json({ error: "forbidden" }, 403);
         if (STAFF_ROLES.includes(role) && !["owner", "admin"].includes(callerRole)) return json({ error: "forbidden" }, 403);
-        const password = b.password ? String(b.password) : handlePassword(username);
-        const pwErr = validatePassword(password);
-        if (pwErr) return json({ error: pwErr }, 400);
+        // random Employee ID chosen by the system (never by hand), stored in memberships.employee_number
+        const { data: employeeId, error: idErr } = await admin.rpc("generate_employee_number");
+        if (idErr || !employeeId) return json({ error: idErr?.message ?? "id_failed" }, 500);
+        const password = handlePassword(username, employeeId as string);
 
         // plan limits
         if (company.plan_id) {
@@ -160,7 +159,7 @@ Deno.serve(async (req) => {
           if (pErr) { await admin.auth.admin.deleteUser(userId); return json({ error: pErr.message }, 400); }
         }
         const { data: mem, error: mErr } = await admin.from("memberships").insert({
-          company_id: companyId, user_id: userId, role, username, created_by: callerId,
+          company_id: companyId, user_id: userId, role, username, employee_number: employeeId, created_by: callerId,
           permissions: typeof b.permissions === "object" && b.permissions ? b.permissions : {},
           ...pick(b, MEMBER_FIELDS),
         }).select("id").single();
@@ -175,7 +174,7 @@ Deno.serve(async (req) => {
         await audit("create_account", userId!, { username, role, linked_existing_user: !isNewUser });
         return json({
           ok: true, user_id: userId, membership_id: mem.id, linked_existing_user: !isNewUser,
-          access: accessPayload(username, loginEmail, isNewUser ? password : null, isNewUser ? await activationLink(loginEmail) : null, fullName),
+          access: accessPayload(username, loginEmail, isNewUser ? password : null, isNewUser ? await activationLink(loginEmail) : null, fullName, employeeId as string),
         });
       }
 
@@ -183,8 +182,7 @@ Deno.serve(async (req) => {
         const m = await target(b.user_id); if (!m) return json({ error: "not_found" }, 404);
         if (m.role === "owner" && callerRole !== "owner") return json({ error: "forbidden" }, 403);
         const { data: u } = await admin.auth.admin.getUserById(b.user_id);
-        const password = b.password ? String(b.password) : handlePassword(m.username);
-        const pwErr = validatePassword(password); if (pwErr) return json({ error: pwErr }, 400);
+        const password = handlePassword(m.username, m.employee_number ?? "");
         const { error } = await admin.auth.admin.updateUserById(b.user_id, { password });
         if (error) return json({ error: error.message }, 400);
         await admin.from("profiles").update({ must_change_password: true }).eq("id", b.user_id);
@@ -192,7 +190,7 @@ Deno.serve(async (req) => {
         const { data: p } = await admin.from("profiles").select("full_name").eq("id", b.user_id).single();
         await audit("reissue_access", b.user_id, {});
         const email = u.user?.email ?? syntheticEmail(m.username, company.code);
-        return json({ ok: true, access: accessPayload(m.username, email, password, await activationLink(email), p?.full_name ?? "") });
+        return json({ ok: true, access: accessPayload(m.username, email, password, await activationLink(email), p?.full_name ?? "", m.employee_number) });
       }
 
       case "set_status": {

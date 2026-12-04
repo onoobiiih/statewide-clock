@@ -123,6 +123,7 @@ export interface Member extends Membership { profile: Profile }
 
 export interface AccessInfo {
   full_name: string;
+  employee_id?: string | null;
   company_name: string;
   company_code: string;
   username: string;
