@@ -9,7 +9,7 @@ import {
 import type { Plan } from '@statewide/shared';
 import { INDUSTRIES } from '../../src/industries';
 
-const EMPLOYEE_APP_URL = process.env.EXPO_PUBLIC_EMPLOYEE_APP_URL || 'https://onoobi-timesheet.onrender.com';
+const EMPLOYEE_APP_URL = process.env.EXPO_PUBLIC_EMPLOYEE_APP_URL || 'https://onubi-timesheet.onrender.com';
 
 export default function Welcome() {
   const { t, lang, setLang } = useI18n();

@@ -5,7 +5,7 @@ const mapsKey = process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY;
 
 const config: ExpoConfig = {
   name: 'ONUBI Timesheet Admin',
-  slug: 'onoobi-timesheet-admin',
+  slug: 'onubi-timesheet-admin',
   scheme: 'onoobiadmin',
   version: '1.0.0',
   orientation: 'default',

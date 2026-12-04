@@ -2,7 +2,7 @@
 # Render dashboard → New → Blueprint → choose the repo. Fill the env vars when asked.
 services:
   - type: web
-    name: onoobi-timesheet-admin
+    name: onubi-timesheet-admin
     runtime: static
     buildCommand: npm install && npm --workspace apps/admin run build:web && cp apps/admin/dist/index.html apps/admin/dist/404.html
     staticPublishPath: apps/admin/dist
@@ -26,7 +26,7 @@ services:
       - key: EXPO_PUBLIC_EMPLOYEE_APP_URL
         sync: false
   - type: web
-    name: onoobi-timesheet
+    name: onubi-timesheet
     runtime: static
     buildCommand: npm install && npm --workspace apps/employee run build:web && cp apps/employee/dist/index.html apps/employee/dist/404.html
     staticPublishPath: apps/employee/dist

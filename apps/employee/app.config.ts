@@ -4,7 +4,7 @@ const RED = '#D7262E';
 
 const config: ExpoConfig = {
   name: 'ONUBI Timesheet',
-  slug: 'onoobi-timesheet',
+  slug: 'onubi-timesheet',
   scheme: 'onoobitimesheet',
   version: '1.0.0',
   orientation: 'portrait',

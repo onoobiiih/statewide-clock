@@ -4,7 +4,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const LOGIN_DOMAIN = Deno.env.get("EMPLOYEE_LOGIN_DOMAIN") ?? "employees.onoobi.app";
-const EMPLOYEE_APP_URL = Deno.env.get("EMPLOYEE_APP_URL") ?? "https://onoobi-timesheet.onrender.com";
+const EMPLOYEE_APP_URL = Deno.env.get("EMPLOYEE_APP_URL") ?? "https://onubi-timesheet.onrender.com";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",

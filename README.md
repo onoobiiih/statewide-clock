@@ -21,7 +21,7 @@ aplica sua própria identidade visual e cadastra seus funcionários. Os dados de
 - Assinaturas: planos e limites reais; pagamento online (Stripe) ainda **não** conectado — nenhuma cobrança é simulada.
 
 ### Criar o primeiro Super Admin
-Abra `/setup` no painel (ex.: `https://onoobi-timesheet-admin.onrender.com/setup`), digite o **código de configuração**,
+Abra `/setup` no painel (ex.: `https://onubi-timesheet-admin.onrender.com/setup`), digite o **código de configuração**,
 seu nome, e-mail e senha. A página só funciona uma vez: depois que o Super Admin existe, ela se fecha.
 Para gerar um novo código (só enquanto não houver Super Admin): grave o SHA-256 dele em `public.platform_setup`.
 
