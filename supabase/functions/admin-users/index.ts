@@ -17,18 +17,31 @@ const USERNAME_RE = /^[a-z0-9._-]{3,40}$/;
 const ROLES = ["owner", "admin", "manager", "supervisor", "employee"] as const;
 const STAFF_ROLES = ["admin", "manager", "supervisor"];
 
-function strongPassword() {
-  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
-  const bytes = crypto.getRandomValues(new Uint8Array(10));
-  const core = Array.from(bytes, (b) => chars[b % chars.length]).join("");
-  return core.slice(0, 4) + "-" + core.slice(4, 8) + (bytes[8] % 10) + (bytes[9] % 10);
-}
 function validatePassword(pw: unknown): string | null {
   if (typeof pw !== "string" || pw.length < 8) return "password_too_short";
   if (!/[A-Za-z]/.test(pw) || !/[0-9]/.test(pw)) return "password_too_weak";
   return null;
 }
-const syntheticEmail = (username: string, code: string) => `${username}@${code.toLowerCase()}.${LOGIN_DOMAIN}`;
+// Employee logins are global: "MarceloSW" signs in as marcelosw@employees.onoobi.app (no Company ID needed).
+const syntheticEmail = (username: string, _code?: string) => `${username}@${LOGIN_DOMAIN}`;
+const companyPrefix = (code: string) => code.split("-")[0].toUpperCase();
+const asciiWord = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z]/g, "");
+/** "Marcelo Silva" + SW-10482 → "MarceloSW" (display); login is case-insensitive */
+function baseHandle(fullName: string, code: string) {
+  const first = asciiWord(fullName.trim().split(/\s+/)[0] ?? "") || "User";
+  return first.charAt(0).toUpperCase() + first.slice(1).toLowerCase().slice(0, 30) + companyPrefix(code);
+}
+/** "marcelosw2" → "MarceloSW2" */
+function prettyHandle(username: string, code: string) {
+  const pre = companyPrefix(code).toLowerCase();
+  const m = username.match(new RegExp(`^([a-z]+)${pre}(\\d*)$`));
+  return m ? m[1].charAt(0).toUpperCase() + m[1].slice(1) + pre.toUpperCase() + m[2] : username;
+}
+/** Marcelosw + 4 digits + "." + 2 digits, e.g. Marcelosw8039.87 — must be changed on first sign-in */
+function handlePassword(username: string) {
+  const r = crypto.getRandomValues(new Uint32Array(2));
+  return `${username.charAt(0).toUpperCase() + username.slice(1)}${String(1000 + (r[0] % 9000))}.${String(r[1] % 100).padStart(2, "0")}`;
+}
 
 const MEMBER_FIELDS = ["employee_number", "job_title", "department", "specialty", "hire_date", "employment_type",
   "hourly_rate", "supervisor_id", "team_id", "schedule", "custom_fields"] as const;
@@ -78,7 +91,7 @@ Deno.serve(async (req) => {
   }
   function accessPayload(username: string, email: string, password: string | null, link: string | null, full_name: string) {
     return {
-      full_name, company_name: company!.trade_name, company_code: company!.code, username,
+      full_name, company_name: company!.trade_name, company_code: company!.code, username: prettyHandle(username, company!.code),
       login_email: email, temporary_password: password, activation_link: link, app_url: EMPLOYEE_APP_URL,
     };
   }
@@ -87,14 +100,24 @@ Deno.serve(async (req) => {
     switch (b.action) {
       case "create": {
         if (!["trial", "active"].includes(company.status)) return json({ error: "company_inactive" }, 400);
-        const username = String(b.username ?? "").trim().toLowerCase();
-        if (!USERNAME_RE.test(username)) return json({ error: "invalid_username" }, 400);
         const fullName = String(b.full_name ?? "").trim();
         if (fullName.length < 2) return json({ error: "full_name_required" }, 400);
+        let username = String(b.username ?? "").trim().toLowerCase();
+        if (username) {
+          if (!USERNAME_RE.test(username)) return json({ error: "invalid_username" }, 400);
+        } else {
+          // automatic: MarceloSW, MarceloSW2, MarceloSW3…
+          const base = baseHandle(fullName, company.code).toLowerCase();
+          for (let i = 1; i < 500; i++) {
+            const candidate = i === 1 ? base : `${base}${i}`;
+            const { data: used } = await admin.from("memberships").select("id").eq("username", candidate).limit(1);
+            if (!used?.length) { username = candidate; break; }
+          }
+        }
         const role = ROLES.includes(b.role) ? b.role : "employee";
         if (role === "owner") return json({ error: "forbidden" }, 403);
         if (STAFF_ROLES.includes(role) && !["owner", "admin"].includes(callerRole)) return json({ error: "forbidden" }, 403);
-        const password = b.password ? String(b.password) : strongPassword();
+        const password = b.password ? String(b.password) : handlePassword(username);
         const pwErr = validatePassword(password);
         if (pwErr) return json({ error: pwErr }, 400);
 
@@ -109,8 +132,9 @@ Deno.serve(async (req) => {
             if ((admins ?? 0) >= plan.max_admins) return json({ error: "plan_limit_admins" }, 400);
           }
         }
-        const { data: taken } = await admin.from("memberships").select("id").eq("company_id", companyId).eq("username", username).maybeSingle();
-        if (taken) return json({ error: "username_taken" }, 409);
+        // logins are global, so a username can exist only once on the whole platform
+        const { data: taken } = await admin.from("memberships").select("id").eq("username", username).limit(1);
+        if (taken?.length) return json({ error: "username_taken" }, 409);
 
         const realEmail = b.email ? String(b.email).trim().toLowerCase() : "";
         const loginEmail = realEmail || syntheticEmail(username, company.code);
@@ -159,7 +183,7 @@ Deno.serve(async (req) => {
         const m = await target(b.user_id); if (!m) return json({ error: "not_found" }, 404);
         if (m.role === "owner" && callerRole !== "owner") return json({ error: "forbidden" }, 403);
         const { data: u } = await admin.auth.admin.getUserById(b.user_id);
-        const password = b.password ? String(b.password) : strongPassword();
+        const password = b.password ? String(b.password) : handlePassword(m.username);
         const pwErr = validatePassword(password); if (pwErr) return json({ error: pwErr }, 400);
         const { error } = await admin.auth.admin.updateUserById(b.user_id, { password });
         if (error) return json({ error: error.message }, 400);
@@ -194,8 +218,10 @@ Deno.serve(async (req) => {
         const m = await target(b.user_id); if (!m) return json({ error: "not_found" }, 404);
         const username = String(b.username ?? "").trim().toLowerCase();
         if (!USERNAME_RE.test(username)) return json({ error: "invalid_username" }, 400);
+        { const { data: used } = await admin.from("memberships").select("id").eq("username", username).neq("user_id", b.user_id).limit(1);
+          if (used?.length) return json({ error: "username_taken" }, 409); }
         const { data: u } = await admin.auth.admin.getUserById(b.user_id);
-        if (u.user?.email?.endsWith(`.${LOGIN_DOMAIN}`)) {
+        if (u.user?.email?.endsWith(LOGIN_DOMAIN)) {
           const { error } = await admin.auth.admin.updateUserById(b.user_id, { email: syntheticEmail(username, company.code), email_confirm: true });
           if (error) return json({ error: error.message }, 400);
         }

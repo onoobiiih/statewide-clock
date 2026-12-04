@@ -22,8 +22,9 @@ export default function Access() {
   if (!a) {
     return <Screen><Banner tone="info" text={t('access.expired')} /><Button title={t('common.back')} onPress={() => router.back()} /></Screen>;
   }
-  const loginLine = a.login_email.endsWith('.employees.onoobi.app')
-    ? `${t('auth.company_id')}: ${a.company_code}\n${t('auth.username')}: ${a.username}`
+  const synthetic = a.login_email.endsWith('employees.onoobi.app');
+  const loginLine = synthetic
+    ? `${t('auth.username')}: ${a.username}`
     : `${t('auth.email')}: ${a.login_email}`;
   const message = [
     t('access.msg_hello', { name: a.full_name.split(' ')[0] }),
@@ -56,8 +57,7 @@ export default function Access() {
       <p class="muted">${esc(t('access.msg_intro', { company: a.company_name }))}</p>
       <div class="box">
         <div class="k">${esc(t('access.app'))}</div><div class="v">${esc(a.app_url)}</div>
-        <div class="k">${esc(t('auth.company_id'))}</div><div class="v">${esc(a.company_code)}</div>
-        <div class="k">${esc(t('auth.username'))}</div><div class="v">${esc(a.username)}</div>
+        <div class="k">${esc(synthetic ? t('auth.username') : t('auth.email'))}</div><div class="v">${esc(synthetic ? a.username : a.login_email)}</div>
         ${a.temporary_password ? `<div class="k">${esc(t('access.temp_password'))}</div><div class="v">${esc(a.temporary_password)}</div>` : ''}
       </div>
       <ol>
@@ -83,12 +83,7 @@ export default function Access() {
         <View style={box}>
           <Label>{t('access.credentials')}</Label>
           <Cred label={t('access.app')} value={a.app_url} />
-          {a.login_email.endsWith('.employees.onoobi.app') ? (
-            <>
-              <Cred label={t('auth.company_id')} value={a.company_code} />
-              <Cred label={t('auth.username')} value={a.username} />
-            </>
-          ) : <Cred label={t('auth.email')} value={a.login_email} />}
+          {synthetic ? <Cred label={t('auth.username')} value={a.username} /> : <Cred label={t('auth.email')} value={a.login_email} />}
           {a.temporary_password && (
             <Row style={{ justifyContent: 'space-between' }}>
               <Cred label={t('access.temp_password')} value={showPw ? a.temporary_password : '••••••••••'} />

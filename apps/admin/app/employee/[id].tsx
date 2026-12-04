@@ -34,7 +34,7 @@ export default function EmployeeEdit() {
   const isNew = id === 'new';
   const { t, lang } = useI18n();
   const { theme } = useTheme();
-  const { companyId, membership: me, can } = useAuth();
+  const { companyId, company, membership: me, can } = useAuth();
   const { tz } = useCompanySettings();
   const [f, setF] = useState<Form>({ ...blank, language: lang });
   const [err, setErr] = useState<string | null>(null);
@@ -100,7 +100,7 @@ export default function EmployeeEdit() {
 
   const validate = (): string | null => {
     if (f.full_name.trim().length < 2) return t('employees.err_name');
-    if (isNew && !/^[a-z0-9._-]{3,40}$/.test(f.username.trim().toLowerCase())) return t('employees.err_username');
+    if (isNew && f.username.trim() && !/^[a-z0-9._-]{3,40}$/.test(f.username.trim().toLowerCase())) return t('employees.err_username');
     if (isNew && f.password && (f.password.length < 8 || !/[A-Za-z]/.test(f.password) || !/\d/.test(f.password))) return t('error.password_too_weak');
     if (f.email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(f.email.trim())) return t('error.invalid_email');
     const rate = Number(f.hourly_rate.replace(',', '.') || 0);
@@ -123,7 +123,7 @@ export default function EmployeeEdit() {
     try {
       if (isNew) {
         const { r, e } = await callAdmin({
-          action: 'create', username: f.username.trim().toLowerCase(), password: f.password || undefined, full_name: f.full_name.trim(),
+          action: 'create', username: f.username.trim().toLowerCase() || undefined, password: f.password || undefined, full_name: f.full_name.trim(),
           email: f.email.trim() || undefined, phone: f.phone.trim() || null, avatar_path: f.avatar_path, language: f.language,
           role: canRoles ? f.role : 'employee', permissions: canRoles ? f.permissions : {}, site_ids: f.site_ids, ...memberFields(),
         });
@@ -237,7 +237,9 @@ export default function EmployeeEdit() {
         </>)}
 
         {isNew && section(t('employees.access'), <>
-          <Field label={t('auth.username')} value={f.username} onChangeText={(v) => set('username', v.toLowerCase())} autoCapitalize="none" autoCorrect={false} placeholder="john.smith" />
+          <Banner tone="info" icon="key-outline" text={t('employees.auto_login', { user: autoHandle(f.full_name, company?.code) })} />
+          <Field label={t('employees.username_optional')} value={f.username} onChangeText={(v) => set('username', v.toLowerCase())} autoCapitalize="none" autoCorrect={false}
+            placeholder={autoHandle(f.full_name, company?.code).toLowerCase()} />
           <Field label={t('employees.initial_password_optional')} value={f.password} onChangeText={(v) => set('password', v)} autoCapitalize="none" />
           <Body muted style={{ fontSize: 12 }}>{t('employees.password_auto')}</Body>
         </>)}
@@ -332,4 +334,11 @@ export default function EmployeeEdit() {
       </View>
     </Screen>
   );
+}
+
+/** Preview of the automatic login: first name + company prefix ("Marcelo" + SW-10482 → MarceloSW). */
+function autoHandle(fullName: string, code?: string) {
+  const first = (fullName.trim().split(/\s+/)[0] ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z]/g, '');
+  const name = first ? first.charAt(0).toUpperCase() + first.slice(1).toLowerCase() : 'Nome';
+  return name + (code?.split('-')[0] ?? '');
 }

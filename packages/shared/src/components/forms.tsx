@@ -12,14 +12,13 @@ import type { Lang } from '../types';
 
 export function LoginScreen({ subtitle, askCompanyCode = true, onForgot, footer }: {
   subtitle: string;
-  askCompanyCode?: boolean;                 // employees: Company ID + username; admins usually use e-mail
+  askCompanyCode?: boolean;                 // kept for compatibility: logins no longer need the Company ID
   onForgot?: (code: string, identifier: string) => Promise<void>;
   footer?: React.ReactNode;
 }) {
   const { t, lang, setLang } = useI18n();
   const { theme } = useTheme();
   const { signIn } = useAuth();
-  const [code, setCode] = useState('');
   const [id, setId] = useState('');
   const [pw, setPw] = useState('');
   const [remember, setRemember] = useState(true);
@@ -28,14 +27,11 @@ export function LoginScreen({ subtitle, askCompanyCode = true, onForgot, footer 
   const [info, setInfo] = useState<string | null>(null);
   const isEmail = id.includes('@');
 
-  useEffect(() => { AsyncStorage.getItem(LAST_CODE).then((v) => v && setCode(v)).catch(() => {}); }, []);
-
   const submit = async () => {
     setErr(null); setInfo(null);
     if (!id.trim() || !pw) { setErr(t('error.fill_required')); return; }
-    if (!isEmail && !COMPANY_CODE_RE.test(normalizeCompanyCode(code))) { setErr(t('error.company_code_required')); return; }
     setBusy(true);
-    const r = await signIn(id, pw, isEmail ? null : code, remember);
+    const r = await signIn(id, pw, null, remember);
     setBusy(false);
     if (r.error) setErr(errorText(t, r.error));
   };
@@ -51,11 +47,7 @@ export function LoginScreen({ subtitle, askCompanyCode = true, onForgot, footer 
           <Body muted>{ONOOBI.slogan}</Body>
         </View>
         <View style={{ gap: spacing(3) }}>
-          {askCompanyCode && !isEmail && (
-            <Field label={t('auth.company_id')} value={code} onChangeText={(v) => setCode(v.toUpperCase())} autoCapitalize="characters"
-              autoCorrect={false} placeholder="SW-10482" maxLength={9} />
-          )}
-          <Field label={askCompanyCode ? t('auth.username_or_email') : t('auth.email')} value={id} onChangeText={setId}
+          <Field label={t('auth.username_or_email')} value={id} onChangeText={setId} placeholder="MarceloSW"
             autoCapitalize="none" autoCorrect={false} keyboardType="email-address" textContentType="username" autoComplete="username" />
           <Field label={t('auth.password')} value={pw} onChangeText={setPw} secureTextEntry textContentType="password"
             autoComplete="password" onSubmitEditing={submit} returnKeyType="go" />
@@ -65,8 +57,8 @@ export function LoginScreen({ subtitle, askCompanyCode = true, onForgot, footer 
           <Button title={t('auth.sign_in')} onPress={submit} loading={busy} big />
           {onForgot ? (
             <Pressable onPress={async () => {
-              if (!id.trim() || (!isEmail && !code.trim())) { setErr(t('auth.forgot_enter_login')); return; }
-              await onForgot(normalizeCompanyCode(code), id.trim());
+              if (!id.trim()) { setErr(t('auth.forgot_enter_login')); return; }
+              await onForgot('', id.trim());
               setErr(null); setInfo(t('auth.forgot_sent'));
             }}>
               <Text style={{ color: theme.primaryText, textAlign: 'center', fontWeight: '600' }}>{t('auth.forgot')}</Text>

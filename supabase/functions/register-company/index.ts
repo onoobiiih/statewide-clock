@@ -68,7 +68,14 @@ Deno.serve(async (req) => {
   });
   if (pErr) { await admin.auth.admin.deleteUser(uid); return json({ error: pErr.message }, 400); }
 
-  const ownerUsername = email.split("@")[0].toLowerCase().replace(/[^a-z0-9._-]/g, "").slice(0, 40).padEnd(3, "0");
+  // usernames are unique on the whole platform (owners sign in with their e-mail anyway)
+  const baseUsername = email.split("@")[0].toLowerCase().replace(/[^a-z0-9._-]/g, "").slice(0, 34).padEnd(3, "0");
+  let ownerUsername = baseUsername;
+  for (let i = 2; i < 200; i++) {
+    const { data: used } = await admin.from("memberships").select("id").eq("username", ownerUsername).limit(1);
+    if (!used?.length) break;
+    ownerUsername = `${baseUsername}${i}`;
+  }
   const payload = {
     trade_name: trade, legal_name: str(b.legal_name), owner_name: ownerName, admin_contact_name: str(b.admin_contact_name),
     email, phone: str(b.phone, 40), address: str(b.address), city: str(b.city, 80), state: str(b.state, 40),

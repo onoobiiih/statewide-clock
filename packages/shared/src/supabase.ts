@@ -37,12 +37,12 @@ export const normalizeCompanyCode = (code: string) => code.trim().toUpperCase().
  * Employees without e-mail sign in with Company ID + username (user@sw-10482.employees.onoobi.app).
  * Anyone with a real e-mail (owners, admins, employees given an e-mail) signs in with it directly.
  */
-export function loginToEmail(identifier: string, companyCode?: string | null) {
-  const id = identifier.trim().toLowerCase();
+/** "MarceloSW" → marcelosw@employees.onoobi.app ; real e-mails pass through. No Company ID needed. */
+export function loginToEmail(identifier: string, _companyCode?: string | null) {
+  const id = identifier.trim().toLowerCase().replace(/\s+/g, '');
+  if (!id) return null;
   if (id.includes('@')) return id;
-  const code = normalizeCompanyCode(companyCode ?? '');
-  if (!COMPANY_CODE_RE.test(code)) return null;
-  return `${id}@${code.toLowerCase()}.${LOGIN_DOMAIN}`;
+  return `${id}@${LOGIN_DOMAIN}`;
 }
 
 /** Signed URL for a private storage object (avatars, site photos, selfies). */
