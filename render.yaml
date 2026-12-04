@@ -4,7 +4,7 @@ services:
   - type: web
     name: statewide-clock-admin
     runtime: static
-    buildCommand: npm install && npm --workspace apps/admin run build:web
+    buildCommand: npm install && npm --workspace apps/admin run build:web && cp apps/admin/dist/index.html apps/admin/dist/404.html
     staticPublishPath: apps/admin/dist
     routes:
       - type: rewrite
@@ -26,7 +26,7 @@ services:
   - type: web
     name: statewide-clock-employee
     runtime: static
-    buildCommand: npm install && npm --workspace apps/employee run build:web
+    buildCommand: npm install && npm --workspace apps/employee run build:web && cp apps/employee/dist/index.html apps/employee/dist/404.html
     staticPublishPath: apps/employee/dist
     routes:
       - type: rewrite

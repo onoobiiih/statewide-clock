@@ -12,7 +12,6 @@
     "test": "npx tsx packages/shared/src/payroll.test.ts && npx tsx packages/shared/src/format.test.ts",
     "admin:web": "npm --workspace apps/admin run web",
     "employee:web": "npm --workspace apps/employee run web",
-    "build:web": "npm --workspace apps/admin run build:web && npm --workspace apps/employee run build:web",
-    "postinstall": "node scripts/ensure-peers.js"
+    "build:web": "npm --workspace apps/admin run build:web && npm --workspace apps/employee run build:web"
   }
 }
