@@ -70,3 +70,6 @@ export default function RootLayout() {
     </SafeAreaProvider>
   );
 }
+
+/** A crash shows an error screen with a reload button instead of a blank page. */
+export { AppErrorBoundary as ErrorBoundary } from '@statewide/shared';

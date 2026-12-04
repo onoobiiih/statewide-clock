@@ -13,5 +13,6 @@ export * from './hooks';
 export * from './intervals';
 export * from './components/timeline';
 export * from './components/confirm';
+export * from './components/AppErrorBoundary';
 export * from './colors';
 export * from './extractPalette';

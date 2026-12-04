@@ -115,15 +115,18 @@ export function AuthProvider({ app, children }: { app: AppKind; children: React.
   }, [load]);
 
   // Live: membership/role/status changes and company branding updates reach every user at once
+  // keyed by the user id (not the session object, which changes on every token refresh / tab refocus);
+  // a unique channel name avoids re-using a channel that is still closing
+  const uid = session?.user.id;
   useEffect(() => {
-    if (!session) return;
-    const ch = supabase.channel('me-' + session.user.id)
+    if (!session || !uid) return;
+    const ch = supabase.channel(`me-${uid}-${Math.random().toString(36).slice(2)}`)
       .on('postgres_changes' as any, { event: '*', schema: 'public', table: 'memberships', filter: `user_id=eq.${session.user.id}` }, () => load(session))
       .on('postgres_changes' as any, { event: 'UPDATE', schema: 'public', table: 'profiles', filter: `id=eq.${session.user.id}` }, () => load(session))
       .on('postgres_changes' as any, { event: 'UPDATE', schema: 'public', table: 'companies' }, () => load(session))
       .subscribe();
     return () => { supabase.removeChannel(ch); };
-  }, [session, load]);
+  }, [uid, load]);
 
   const membership = memberships.find((m) => m.company_id === companyId) ?? null;
   const company = membership?.company ?? null;
