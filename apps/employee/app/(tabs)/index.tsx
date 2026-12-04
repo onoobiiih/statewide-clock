@@ -41,19 +41,37 @@ export default function Home() {
       : effective.status === 'none' ? siteById.get(selectedSite ?? '')
         : siteById.get(effective.siteId ?? '');
 
-  // Live GPS while this screen is visible
+  // Live GPS while this screen is visible.
+  // Web uses the browser API directly: expo-location's web subscription crashes on remove() (SDK 52).
   useFocusEffect(useCallback(() => {
-    let sub: Location.LocationSubscription | null = null;
+    let cancelled = false;
+    let stop: (() => void) | null = null;
+    const onFix = (lat: number, lng: number, accuracy: number | null, timestamp: number, mocked = false) => {
+      if (cancelled) return;
+      setGpsState('ok');
+      setFix({ lat, lng, accuracy, mocked, timestamp });
+    };
     (async () => {
       const ok = await ensureLocationPermission();
+      if (cancelled) return;
       if (!ok) { setGpsState('denied'); return; }
+      if (Platform.OS === 'web') {
+        if (typeof navigator === 'undefined' || !navigator.geolocation) { setGpsState('off'); return; }
+        const id = navigator.geolocation.watchPosition(
+          (p) => onFix(p.coords.latitude, p.coords.longitude, p.coords.accuracy ?? null, p.timestamp),
+          (e) => { if (!cancelled) setGpsState(e.code === 1 ? 'denied' : 'off'); },
+          { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 },
+        );
+        stop = () => navigator.geolocation.clearWatch(id);
+        return;
+      }
       if (!(await Location.hasServicesEnabledAsync().catch(() => true))) { setGpsState('off'); return; }
-      sub = await Location.watchPositionAsync({ accuracy: Location.Accuracy.High, timeInterval: 5000, distanceInterval: 5 }, (l) => {
-        setGpsState('ok');
-        setFix({ lat: l.coords.latitude, lng: l.coords.longitude, accuracy: l.coords.accuracy ?? null, mocked: !!(l as any).mocked, timestamp: l.timestamp });
-      });
+      const sub = await Location.watchPositionAsync({ accuracy: Location.Accuracy.High, timeInterval: 5000, distanceInterval: 5 }, (l) =>
+        onFix(l.coords.latitude, l.coords.longitude, l.coords.accuracy ?? null, l.timestamp, !!(l as any).mocked));
+      stop = () => { try { sub.remove(); } catch { /* ignore */ } };
+      if (cancelled) stop();
     })();
-    return () => { sub?.remove(); };
+    return () => { cancelled = true; stop?.(); };
   }, []));
 
   // keep background tracking aligned with the shift state (e.g. after reinstall)
