@@ -46,9 +46,9 @@ function FitBounds({ points }: { points: LatLng[] }) {
   return null;
 }
 
-export function LiveMap({ members, sites, onSelect, height, trail, interactive = true }: {
+export function LiveMap({ members, sites, onSelect, height, trail, interactive = true, satellite = false }: {
   members: LiveMember[]; sites: WorkSite[]; onSelect?: (m: LiveMember) => void; height?: number;
-  trail?: { latitude: number; longitude: number }[]; interactive?: boolean;
+  trail?: { latitude: number; longitude: number }[]; interactive?: boolean; satellite?: boolean;
 }) {
   const { theme } = useTheme();
   const located = members.filter((m) => m.shift?.last_lat != null);
@@ -71,6 +71,7 @@ export function LiveMap({ members, sites, onSelect, height, trail, interactive =
           gestureHandling={interactive ? 'greedy' : 'none'}
           disableDefaultUI={!interactive}
           colorScheme={theme.mode === 'dark' ? 'DARK' : 'LIGHT'}
+          mapTypeId={satellite ? 'hybrid' : 'roadmap'}
         >
           <FitBounds points={points} />
           {activeSites.map((s) => (

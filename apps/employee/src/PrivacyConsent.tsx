@@ -14,7 +14,7 @@ export function PrivacyText() {
 
 export default function PrivacyConsent() {
   const { t } = useI18n();
-  const { refreshProfile, signOut } = useAuth();
+  const { refresh, signOut } = useAuth();
   const [busy, setBusy] = useState(false);
   return (
     <Screen>
@@ -25,7 +25,7 @@ export default function PrivacyConsent() {
       <Button title={t('privacy.accept')} big loading={busy} onPress={async () => {
         setBusy(true);
         await supabase.rpc('ack_privacy');
-        await refreshProfile();
+        await refresh();
         setBusy(false);
       }} />
       <Button title={t('auth.sign_out')} variant="ghost" onPress={signOut} />

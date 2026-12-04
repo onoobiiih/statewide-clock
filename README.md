@@ -1,6 +1,41 @@
-# StateWide Clock — V1.0
+# ONOOBI Timesheet — 3.0 Multi-Company Workforce Management
 
-**Every Hour. Every Location. Under Control.**
+**Your Workforce. Your Time. Your Control.** · Powered by ONOOBI Technologies
+
+Plataforma de ponto e gestão de equipes **multiempresa**: cada empresa se cadastra, recebe um **ID da empresa** (ex.: `SW-10482`),
+aplica sua própria identidade visual e cadastra seus funcionários. Os dados de cada empresa ficam isolados no banco (RLS por `company_id`).
+
+| Ambiente | Onde | Quem usa |
+|---|---|---|
+| **ONOOBI Super Admin** | `apps/admin` → `/platform` | equipe ONOOBI (tabela `platform_admins`) |
+| **Painel da empresa** | `apps/admin` | proprietário, administradores, gerentes, supervisores |
+| **App do funcionário** | `apps/employee` | funcionários (login: ID da empresa + usuário, ou e-mail) |
+
+### Novidades da 3.0 (etapa 1)
+- Banco multiempresa (`companies`, `memberships`, `plans`, `platform_settings`, `support_sessions`) — migração `…0005_multitenant.sql`
+  preserva todos os dados da StateWide como primeira empresa (`SW-10482`), com cópia em `backup_v2`.
+- Cadastro público de empresas (Edge Function `register-company`), aprovação manual ou automática.
+- Identidade visual por empresa: logos, cores extraídas do logo, contraste automático (WCAG), estilo dos botões, pré-visualização.
+- Funções: owner / admin / manager / supervisor / employee, com permissões ajustáveis.
+- Entrega de acesso ao funcionário: senha temporária, QR code, WhatsApp, e-mail, documento de boas-vindas em PDF, reemissão.
+- Super Admin: métricas, aprovação/suspensão de empresas, planos configuráveis, acesso de suporte justificado e auditado.
+- Assinaturas: planos e limites reais; pagamento online (Stripe) ainda **não** conectado — nenhuma cobrança é simulada.
+
+### Criar o primeiro Super Admin
+1. Supabase → Authentication → **Add user** (seu e-mail e senha, "Auto confirm").
+2. SQL Editor:
+```sql
+insert into public.profiles (id, full_name, email, must_change_password)
+  select id, 'ONOOBI Technologies', email, false from auth.users where email = 'SEU@EMAIL';
+insert into public.platform_admins (user_id) select id from auth.users where email = 'SEU@EMAIL';
+```
+3. Entre no painel com esse e-mail (sem ID da empresa) → você cai no **ONOOBI Super Admin**.
+
+Recomendado: Authentication → Sign In / Providers → desligar **Allow new users to sign up** (o cadastro passa pela Edge Function).
+
+---
+
+## Documentação da versão anterior (V1/V2)
 
 Sistema de ponto eletrônico com geofencing para equipes que trabalham em vários endereços nos EUA.
 São dois aplicativos (React Native/Expo) que compartilham o mesmo banco de dados Supabase e se atualizam em tempo real.

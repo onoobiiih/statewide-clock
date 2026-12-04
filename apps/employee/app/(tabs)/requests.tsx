@@ -11,18 +11,18 @@ const KINDS: Kind[] = ['clock_in', 'start_break', 'end_break', 'clock_out', 'ful
 
 export default function Requests() {
   const { t, lang } = useI18n();
-  const { profile } = useAuth();
+  const { profile, companyId } = useAuth();
   const { tz } = useCompanySettings();
   const params = useLocalSearchParams<{ shift_id?: string; date?: string }>();
   const [open, setOpen] = useState(false);
 
   const { data, loading, reload } = useLoader(async () => {
     const [r, s] = await Promise.all([
-      supabase.from('correction_requests').select('*').eq('employee_id', profile!.id).order('created_at', { ascending: false }).limit(100),
-      supabase.from('work_sites').select('*').is('deleted_at', null).order('name'),
+      supabase.from('correction_requests').select('*').eq('employee_id', profile!.id).eq('company_id', companyId!).order('created_at', { ascending: false }).limit(100),
+      supabase.from('work_sites').select('*').eq('company_id', companyId!).is('deleted_at', null).order('name'),
     ]);
     return { reqs: (r.data ?? []) as CorrectionRequest[], sites: (s.data ?? []) as WorkSite[] };
-  }, [profile?.id]);
+  }, [profile?.id, companyId]);
 
   useRealtime('myreqs', [['correction_requests', `employee_id=eq.${profile?.id}`]], reload, !!profile);
   useEffect(() => { if (params.shift_id || params.date) setOpen(true); }, [params.shift_id, params.date]);
@@ -56,7 +56,7 @@ function NewRequest({ visible, onClose, onSaved, sites, shiftId, date, tz }: {
   visible: boolean; onClose: () => void; onSaved: () => void; sites: WorkSite[]; shiftId?: string; date?: string; tz: string;
 }) {
   const { t } = useI18n();
-  const { profile } = useAuth();
+  const { profile, companyId } = useAuth();
   const base = date ? new Date(date + 'T12:00:00') : new Date();
   const [kind, setKind] = useState<Kind>('clock_out');
   const [time, setTime] = useState<Date>(base);
@@ -77,6 +77,7 @@ function NewRequest({ visible, onClose, onSaved, sites, shiftId, date, tz }: {
     setBusy(true);
     const ref = kind === 'full_shift' ? start : time;
     const { error } = await supabase.from('correction_requests').insert({
+      company_id: companyId,
       employee_id: profile!.id,
       shift_id: kind === 'full_shift' ? null : shiftId ?? null,
       work_date: localDate(ref, tz),

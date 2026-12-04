@@ -9,7 +9,7 @@ import { flushQueue, getFailed, getQueue, QueuedEvent, FailedEvent } from './clo
 
 /** Everything the Home screen needs, including optimistic state from records queued offline. */
 export function useMyDay() {
-  const { profile } = useAuth();
+  const { profile, membership, companyId } = useAuth();
   const { settings, tz } = useCompanySettings();
   const [shift, setShift] = useState<Shift | null>(null);
   const [sites, setSites] = useState<WorkSite[]>([]);
@@ -22,17 +22,18 @@ export function useMyDay() {
   const [departTarget, setDepartTarget] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    if (!profile) return;
+    if (!profile || !companyId) return;
     const today = localDate(new Date(), tz);
     const wk = weekStart(today, settings?.week_start_dow ?? 0);
     const [s, a, h, q, f] = await Promise.all([
       supabase.from('shifts').select('*').eq('employee_id', profile.id).neq('status', 'closed').maybeSingle(),
-      supabase.from('work_sites').select('*').eq('active', true).is('deleted_at', null).order('name'),
-      supabase.rpc('hours_daily', { p_from: wk, p_to: today, p_employee: profile.id }),
+      supabase.from('work_sites').select('*').eq('company_id', companyId).eq('active', true).is('deleted_at', null).order('name'),
+      supabase.rpc('hours_daily', { p_company_id: companyId, p_from: wk, p_to: today, p_employee: profile.id }),
       getQueue(), getFailed(),
     ]);
     if (!s.error) {
-      const sh = (s.data as Shift) ?? null;
+      const raw = (s.data as Shift) ?? null;
+      const sh = raw && raw.company_id === companyId ? raw : null;  // an open shift in another company is not shown here
       setShift(sh);
       if (sh?.status === 'traveling') {
         const { data: dep } = await supabase.from('time_events').select('target_site_id')
@@ -45,7 +46,7 @@ export function useMyDay() {
     setQueue(q); setFailed(f);
     setLoadedAt(Date.now());
     setLoading(false);
-  }, [profile?.id, tz, settings?.week_start_dow]);
+  }, [profile?.id, companyId, tz, settings?.week_start_dow]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -70,7 +71,7 @@ export function useMyDay() {
     let siteId = shift?.current_site_id ?? null;
     let clockIn = shift?.clock_in_at ?? null;
     let targetSite: string | null = shift?.status === 'traveling' ? departTarget : null;
-    for (const ev of queue) {
+    for (const ev of queue.filter((q) => q.company_id === companyId)) {
       switch (ev.type) {
         case 'clock_in': status = 'working'; siteId = ev.site_id; clockIn = ev.client_time; break;
         case 'start_break': status = 'break'; break;
@@ -95,8 +96,8 @@ export function useMyDay() {
 
   const weekPay = useMemo(() => {
     if (!profile || !settings) return null;
-    return computePayroll(rows, [{ id: profile.id, full_name: profile.full_name, hourly_rate: Number(profile.hourly_rate) }], settings).employees[0] ?? null;
-  }, [rows, profile, settings]);
+    return computePayroll(rows, [{ id: profile.id, full_name: profile.full_name, hourly_rate: Number(membership?.hourly_rate ?? 0) }], settings).employees[0] ?? null;
+  }, [rows, profile, settings, membership?.hourly_rate]);
 
-  return { profile, settings, tz, shift, sites, effective, todayMinutes, weekMinutes, weekPay, queue, failed, online, loading, reload: load };
+  return { profile, membership, companyId, settings, tz, shift, sites, effective, todayMinutes, weekMinutes, weekPay, queue, failed, online, loading, reload: load };
 }

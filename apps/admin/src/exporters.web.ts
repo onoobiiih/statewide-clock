@@ -26,13 +26,18 @@ export async function exportXlsx(r: PayrollResult, m: ReportMeta) {
 }
 
 export async function exportPdf(r: PayrollResult, m: ReportMeta) {
+  return printHtml(reportHtml(r, m), fileName(m, 'pdf'));
+}
+
+/** Opens the browser print dialog ("Save as PDF") for an HTML document. */
+export async function printHtml(html: string, name: string) {
   // print from a hidden iframe so pop-up blockers do not interfere
   const frame = document.createElement('iframe');
   frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
   document.body.appendChild(frame);
   const doc = frame.contentWindow!.document;
-  doc.open(); doc.write(reportHtml(r, m)); doc.close();
-  doc.title = fileName(m, 'pdf');
+  doc.open(); doc.write(html); doc.close();
+  doc.title = name;
   setTimeout(() => {
     frame.contentWindow!.focus();
     frame.contentWindow!.print();

@@ -2,11 +2,11 @@ import React, { useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
 import {
   Banner, Body, Button, Card, Chip, DateTimeField, Empty, Label, ListItem, Row, Screen, Segmented,
-  addDays, computePayroll, formatDateTime, formatHours, formatUSD, localDate, startOfMonth, supabase,
+  addDays, brandingUrl, ONOOBI, useAuth, Title, computePayroll, formatDateTime, formatHours, formatUSD, localDate, startOfMonth, supabase,
   useCompanySettings, useI18n, useLoader, useTheme, weekStart, spacing,
 } from '@statewide/shared';
-import type { DailyHoursRow, Profile, WorkSite } from '@statewide/shared';
-import { exportCsv, exportPdf, exportXlsx, ReportMeta } from '../src/exporters';
+import type { DailyHoursRow, WorkSite } from '@statewide/shared';
+import { exportCsv, exportPdf, exportXlsx, ReportMeta } from '../../src/exporters';
 
 type Preset = 'today' | 'week' | 'last_week' | 'month' | 'custom';
 
@@ -14,6 +14,7 @@ export default function Reports() {
   const { t, lang } = useI18n();
   const { theme } = useTheme();
   const { settings, tz } = useCompanySettings();
+  const { companyId, company, can } = useAuth();
   const today = localDate(new Date(), tz);
   const wk = weekStart(today, settings?.week_start_dow ?? 0);
   const [preset, setPreset] = useState<Preset>('week');
@@ -38,13 +39,14 @@ export default function Reports() {
     // weekly overtime needs the whole first week, so fetch from its start and trim afterwards
     const fetchFrom = weekStart(from, settings?.week_start_dow ?? 0);
     const [h, p, s] = await Promise.all([
-      supabase.rpc('hours_daily', { p_from: fetchFrom, p_to: to, p_employee: emp }),
-      supabase.from('profiles').select('*').eq('role', 'employee'),
-      supabase.from('work_sites').select('id,name,project_code'),
+      supabase.rpc('hours_daily', { p_company_id: companyId, p_from: fetchFrom, p_to: to, p_employee: emp }),
+      supabase.from('memberships').select('user_id, hourly_rate, status, profile:profiles!memberships_user_id_fkey(full_name)').eq('company_id', companyId!),
+      supabase.from('work_sites').select('id,name,project_code').eq('company_id', companyId!),
     ]);
     if (h.error) throw h.error;
-    return { rows: (h.data ?? []) as DailyHoursRow[], employees: (p.data ?? []) as Profile[], sites: (s.data ?? []) as WorkSite[] };
-  }, [from, to, emp, settings?.week_start_dow]);
+    const employees = ((p.data ?? []) as any[]).map((m) => ({ id: m.user_id as string, full_name: (m.profile?.full_name ?? '—') as string, hourly_rate: Number(m.hourly_rate), active: m.status === 'active' }));
+    return { rows: (h.data ?? []) as DailyHoursRow[], employees, sites: (s.data ?? []) as WorkSite[] };
+  }, [from, to, emp, companyId, settings?.week_start_dow]);
 
   const result = useMemo(() => {
     if (!data || !settings) return null;
@@ -75,7 +77,10 @@ export default function Reports() {
   const siteName = (id: string | null) => data?.sites.find((s) => s.id === id)?.name ?? t('reports.no_site');
 
   const meta = (): ReportMeta => ({
-    company: settings?.company_name ?? 'StateWide', from, to, generatedAt: formatDateTime(new Date(), lang, tz), siteName,
+    company: company?.branding?.display_name || company?.trade_name || '', companyCode: company?.code,
+    companyDetails: [company?.address, company?.city, company?.state, company?.phone].filter(Boolean).join(', '),
+    brandColor: theme.primary, logoUrl: brandingUrl(company?.branding?.logo_light_path || company?.branding?.logo_path), signature: ONOOBI.signature,
+    from, to, generatedAt: formatDateTime(new Date(), lang, tz), siteName,
     labels: {
       title: t('reports.title'), employee: t('reports.col_employee'), rate: t('reports.col_rate'), work: t('reports.col_work'),
       break_paid: t('reports.col_break_paid'), break_unpaid: t('reports.col_break_unpaid'), travel: t('reports.col_travel'),
@@ -98,7 +103,8 @@ export default function Reports() {
   };
 
   return (
-    <Screen edges={['bottom']} refreshing={loading} onRefresh={reload}>
+    <Screen refreshing={loading} onRefresh={reload}>
+      <Title sub={t('reports.subtitle')}>{t('nav.reports')}</Title>
       <Row gap={2} style={{ flexWrap: 'wrap' }}>
         {(['today', 'week', 'last_week', 'month', 'custom'] as Preset[]).map((p) => (
           <Chip key={p} label={t(`reports.preset_${p}`)} selected={preset === p} onPress={() => setPreset(p)} />
@@ -121,7 +127,7 @@ export default function Reports() {
           <Kpi label={t('reports.col_paid')} value={formatHours(result?.totals.paid_h ?? 0)} />
           <Kpi label={t('reports.col_overtime')} value={formatHours(result?.totals.overtime_h ?? 0)} color={theme.danger} />
           <Kpi label={t('reports.col_travel')} value={formatHours(result?.totals.travel_h ?? 0)} />
-          <Kpi label={t('reports.col_gross')} value={formatUSD(result?.totals.gross_pay ?? 0)} color={theme.success} />
+          {can('payroll.view') && <Kpi label={t('reports.col_gross')} value={formatUSD(result?.totals.gross_pay ?? 0)} color={theme.success} />}
         </View>
         <Body muted style={{ fontSize: 12 }}>{t('reports.rules', {
           w: settings?.ot_weekly_threshold_h ?? 40, m: settings?.ot_multiplier ?? 1.5,

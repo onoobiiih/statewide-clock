@@ -1,16 +1,21 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Banner, Body, Button, Card, Chip, Field, Label, Row, Screen, Toggle,
-  errorText, supabase, useCompanySettings, useI18n, spacing,
+  Banner, Body, Button, Card, Chip, Field, Label, Row, Screen, Title, Toggle,
+  errorText, supabase, useAuth, useCompanySettings, useI18n, spacing,
 } from '@statewide/shared';
-import type { CompanySettings } from '@statewide/shared';
+import type { Company, CompanySettings } from '@statewide/shared';
+import { CURRENCIES, TIMEZONES } from '../../src/industries';
 
-const TIMEZONES = ['America/New_York', 'America/Chicago', 'America/Denver', 'America/Phoenix', 'America/Los_Angeles', 'America/Anchorage', 'Pacific/Honolulu'];
+type ProfileKey = 'trade_name' | 'legal_name' | 'email' | 'phone' | 'address' | 'city' | 'state' | 'zip_code' | 'website' | 'ein' | 'license_number' | 'insurance_info';
+const PROFILE_KEYS: ProfileKey[] = ['trade_name', 'legal_name', 'email', 'phone', 'address', 'city', 'state', 'zip_code', 'website', 'ein', 'license_number', 'insurance_info'];
 type NumKey = { [K in keyof CompanySettings]: CompanySettings[K] extends number | null ? K : never }[keyof CompanySettings];
 
 export default function Settings() {
   const { t } = useI18n();
   const { settings, reload } = useCompanySettings();
+  const { company, companyId, refresh } = useAuth();
+  const [c, setC] = useState<Partial<Company>>({});
+  useEffect(() => { if (company) setC(company); }, [company?.id]);
   const [s, setS] = useState<CompanySettings | null>(null);
   const [txt, setTxt] = useState<Record<string, string>>({});
   const [msg, setMsg] = useState<{ tone: 'success' | 'danger'; text: string } | null>(null);
@@ -20,7 +25,7 @@ export default function Settings() {
     if (!settings) return;
     setS(settings);
     const n: Record<string, string> = {};
-    for (const [k, v] of Object.entries(settings)) if ((typeof v === 'number' || v === null) && k !== 'id' && k !== 'week_start_dow') n[k] = v == null ? '' : String(v);
+    for (const [k, v] of Object.entries(settings)) if ((typeof v === 'number' || v === null) && k !== 'week_start_dow') n[k] = v == null ? '' : String(v);
     setTxt(n);
   }, [settings]);
 
@@ -34,31 +39,45 @@ export default function Settings() {
   const save = async () => {
     setMsg(null);
     const patch: Record<string, unknown> = {
-      company_name: s.company_name, timezone: s.timezone, week_start_dow: s.week_start_dow, travel_pay_mode: s.travel_pay_mode,
+      week_start_dow: s.week_start_dow, travel_pay_mode: s.travel_pay_mode, travel_counts_for_overtime: s.travel_counts_for_overtime,
       block_mocked_location: s.block_mocked_location, require_selfie: s.require_selfie,
     };
+    if (!c.trade_name?.trim()) { setMsg({ tone: 'danger', text: t('settings.invalid') }); return; }
     for (const [k, v] of Object.entries(txt)) {
-      if (k === 'id') continue;
       if (v.trim() === '') { if (k === 'ot_daily_threshold_h') patch[k] = null; else { setMsg({ tone: 'danger', text: t('settings.invalid') }); return; } continue; }
       const n = Number(v.replace(',', '.'));
       if (!Number.isFinite(n) || n < 0) { setMsg({ tone: 'danger', text: t('settings.invalid') }); return; }
       patch[k] = n;
     }
     setBusy(true);
-    const { error } = await supabase.from('company_settings').update(patch).eq('id', 1);
+    const cp: Record<string, unknown> = { timezone: c.timezone, currency: c.currency };
+    for (const k of PROFILE_KEYS) cp[k] = (c[k] as string | null | undefined)?.toString().trim() || (k === 'trade_name' ? c.trade_name : null);
+    const [r1, r2] = await Promise.all([
+      supabase.from('company_settings').update(patch).eq('company_id', companyId!),
+      supabase.from('companies').update(cp).eq('id', companyId!),
+    ]);
     setBusy(false);
+    const error = r1.error ?? r2.error;
     if (error) setMsg({ tone: 'danger', text: errorText(t, error.message) });
-    else { setMsg({ tone: 'success', text: t('common.saved') }); reload(); }
+    else { setMsg({ tone: 'success', text: t('common.saved') }); reload(); refresh(); }
   };
 
   return (
-    <Screen edges={['bottom']}>
+    <Screen>
+      <Title sub={company ? `${t('company.id')}: ${company.code}` : undefined}>{t('nav.settings')}</Title>
       <Card style={{ gap: spacing(3) }}>
         <Label>{t('settings.company')}</Label>
-        <Field label={t('settings.company_name')} value={s.company_name} onChangeText={(v) => set('company_name', v)} />
+        {PROFILE_KEYS.map((k) => (
+          <Field key={k} label={t(`company.${k}` as any)} value={(c[k] as string) ?? ''} onChangeText={(v) => setC({ ...c, [k]: v })}
+            autoCapitalize={k === 'email' || k === 'website' ? 'none' : undefined} />
+        ))}
         <Label>{t('settings.timezone')}</Label>
         <Row gap={2} style={{ flexWrap: 'wrap' }}>
-          {TIMEZONES.map((z) => <Chip key={z} label={z.replace('America/', '').replace('Pacific/', '').replace('_', ' ')} selected={s.timezone === z} onPress={() => set('timezone', z)} />)}
+          {TIMEZONES.map((z) => <Chip key={z} label={z.split('/').pop()!.replace('_', ' ')} selected={c.timezone === z} onPress={() => setC({ ...c, timezone: z })} />)}
+        </Row>
+        <Label>{t('company.currency')}</Label>
+        <Row gap={2} style={{ flexWrap: 'wrap' }}>
+          {CURRENCIES.map((cur) => <Chip key={cur} label={cur} selected={c.currency === cur} onPress={() => setC({ ...c, currency: cur })} />)}
         </Row>
         <Label>{t('settings.week_start')}</Label>
         <Row gap={2} style={{ flexWrap: 'wrap' }}>
@@ -77,6 +96,7 @@ export default function Settings() {
           <Chip label={t('reports.travel_paid')} selected={s.travel_pay_mode === 'paid'} onPress={() => set('travel_pay_mode', 'paid')} />
           <Chip label={t('reports.travel_unpaid')} selected={s.travel_pay_mode === 'unpaid'} onPress={() => set('travel_pay_mode', 'unpaid')} />
         </Row>
+        <Toggle label={t('settings.travel_ot')} value={s.travel_counts_for_overtime} onChange={(v) => set('travel_counts_for_overtime', v)} />
         <Body muted style={{ fontSize: 12 }}>{t('settings.legal_hint')}</Body>
       </Card>
 

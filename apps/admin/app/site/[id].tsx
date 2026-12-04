@@ -5,17 +5,19 @@ import * as Location from 'expo-location';
 import * as ImagePicker from 'expo-image-picker';
 import {
   Banner, Body, confirmAsk, Button, Card, Chip, DateTimeField, Field, Label, Row, Screen, Toggle,
-  errorText, localDate, newUuid, signedUrl, siteAddress, supabase, uploadImage, useCompanySettings, useI18n, useLoader, useTheme, spacing,
+  errorText, localDate, newUuid, useAuth, signedUrl, siteAddress, supabase, uploadImage, useCompanySettings, useI18n, useLoader, useTheme, spacing,
 } from '@statewide/shared';
-import type { Profile, WorkSite } from '@statewide/shared';
+import type { WorkSite } from '@statewide/shared';
 import { DEFAULT_REGION } from '../../src/mapShared';
 import { SiteMapPicker } from '../../src/SiteMapPicker';
 import { geocodeAddress, reverseGeocode } from '../../src/geocode';
 
 const RADII = [25, 50, 100, 150, 200];
+const SITE_TYPES = ['residence', 'construction', 'building', 'business', 'office', 'industrial', 'warehouse', 'commercial', 'temporary'] as const;
 
 type Form = Omit<WorkSite, 'id' | 'deleted_at'>;
 const blank: Form = {
+  company_id: '', job_site_code: '', site_type: 'residence', client_name: '', supervisor_id: null, notes: '',
   name: '', project_code: '', house_number: '', street: '', city: '', state: 'MA', zip_code: '',
   latitude: DEFAULT_REGION.latitude, longitude: DEFAULT_REGION.longitude, radius_m: 100, photo_path: null,
   instructions: '', start_date: null, end_date: null, scheduled_start: '07:00', scheduled_end: '16:00', active: true,
@@ -27,6 +29,7 @@ export default function SiteEdit() {
   const { t } = useI18n();
   const { theme } = useTheme();
   const { tz } = useCompanySettings();
+  const { companyId, can } = useAuth();
   const [f, setF] = useState<Form>(blank);
   const [placed, setPlaced] = useState(!isNew);
   const [custom, setCustom] = useState('');
@@ -40,17 +43,19 @@ export default function SiteEdit() {
   const { data } = useLoader(async () => {
     const [site, emps, as] = await Promise.all([
       isNew ? Promise.resolve({ data: null }) : supabase.from('work_sites').select('*').eq('id', id).single(),
-      supabase.from('profiles').select('*').eq('role', 'employee').eq('active', true).order('full_name'),
+      supabase.from('memberships').select('user_id, role, status, profile:profiles!memberships_user_id_fkey(full_name)').eq('company_id', companyId!).eq('status', 'active'),
       isNew ? Promise.resolve({ data: [] }) : supabase.from('site_assignments').select('employee_id').eq('site_id', id),
     ]);
-    return { site: site.data as WorkSite | null, employees: (emps.data ?? []) as Profile[], assigned: ((as.data ?? []) as any[]).map((a) => a.employee_id as string) };
-  }, [id]);
+    const employees = ((emps.data ?? []) as any[]).map((m) => ({ id: m.user_id as string, full_name: (m.profile?.full_name ?? '—') as string, role: m.role as string }))
+      .sort((a, b) => a.full_name.localeCompare(b.full_name));
+    return { site: site.data as WorkSite | null, employees, assigned: ((as.data ?? []) as any[]).map((a) => a.employee_id as string) };
+  }, [id, companyId]);
 
   useEffect(() => {
     if (!data) return;
     setAssigned(data.assigned);
     if (data.site) {
-      const { id: _i, deleted_at: _d, ...rest } = data.site as any;
+      const { id: _i, deleted_at: _d, created_at: _c, updated_at: _u, created_by: _b, ...rest } = data.site as any;
       setF({ ...blank, ...rest, scheduled_start: rest.scheduled_start?.slice(0, 5) ?? null, scheduled_end: rest.scheduled_end?.slice(0, 5) ?? null });
       if (!RADII.includes(rest.radius_m)) setCustom(String(rest.radius_m));
       signedUrl('site-photos', rest.photo_path).then(setPhotoUri);
@@ -86,7 +91,7 @@ export default function SiteEdit() {
     const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.6 });
     if (r.canceled || !r.assets[0]) return;
     try {
-      const path = `${newUuid()}.jpg`;
+      const path = `${companyId}/${newUuid()}.jpg`;
       await uploadImage('site-photos', path, r.assets[0].uri);
       set('photo_path', path); setPhotoUri(r.assets[0].uri);
     } catch (e: any) { setErr(e.message); }
@@ -102,7 +107,7 @@ export default function SiteEdit() {
     const timeOk = (v: string | null) => !v || /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
     if (!timeOk(f.scheduled_start) || !timeOk(f.scheduled_end)) { setErr(t('employees.err_schedule')); return; }
     setBusy(true);
-    const row = { ...f, name: f.name.trim(), radius_m: Math.round(radius), scheduled_start: f.scheduled_start || null, scheduled_end: f.scheduled_end || null };
+    const row = { ...f, company_id: companyId!, name: f.name.trim(), job_site_code: f.job_site_code?.trim() || null, radius_m: Math.round(radius), scheduled_start: f.scheduled_start || null, scheduled_end: f.scheduled_end || null };
     try {
       let siteId = id;
       if (isNew) {
@@ -114,7 +119,7 @@ export default function SiteEdit() {
       }
       const before = new Set(isNew ? [] : data?.assigned ?? []);
       const after = new Set(assigned);
-      const add = [...after].filter((e) => !before.has(e)).map((employee_id) => ({ site_id: siteId, employee_id }));
+      const add = [...after].filter((e) => !before.has(e)).map((employee_id) => ({ site_id: siteId, employee_id, company_id: companyId }));
       const del = [...before].filter((e) => !after.has(e));
       if (add.length) { const { error } = await supabase.from('site_assignments').insert(add); if (error) throw error; }
       if (del.length) { const { error } = await supabase.from('site_assignments').delete().eq('site_id', siteId).in('employee_id', del); if (error) throw error; }
@@ -137,7 +142,20 @@ export default function SiteEdit() {
       <Stack.Screen options={{ title: isNew ? t('sites.new') : f.name || t('sites.title') }} />
       <Card style={{ gap: spacing(3) }}>
         <Field label={t('sites.name')} value={f.name} onChangeText={(v) => set('name', v)} placeholder="Revere — House 01" />
-        <Field label={t('sites.project_code')} value={f.project_code ?? ''} onChangeText={(v) => set('project_code', v)} />
+        <Row gap={2}>
+          <Field style={{ flex: 1 }} label={t('sites.job_site_id')} value={f.job_site_code ?? ''} onChangeText={(v) => set('job_site_code', v)} placeholder="JS-001" />
+          <Field style={{ flex: 1 }} label={t('sites.project_code')} value={f.project_code ?? ''} onChangeText={(v) => set('project_code', v)} />
+        </Row>
+        <Field label={t('sites.client')} value={f.client_name ?? ''} onChangeText={(v) => set('client_name', v)} />
+        <Label>{t('sites.type')}</Label>
+        <Row gap={2} style={{ flexWrap: 'wrap' }}>
+          {SITE_TYPES.map((st) => <Chip key={st} label={t(`site_type.${st}`)} selected={f.site_type === st} onPress={() => set('site_type', st)} />)}
+        </Row>
+        <Label>{t('sites.supervisor')}</Label>
+        <Row gap={2} style={{ flexWrap: 'wrap' }}>
+          <Chip label={t('common.none')} selected={!f.supervisor_id} onPress={() => set('supervisor_id', null)} />
+          {data?.employees.filter((e) => e.role !== 'employee').map((e) => <Chip key={e.id} label={e.full_name} selected={f.supervisor_id === e.id} onPress={() => set('supervisor_id', e.id)} />)}
+        </Row>
         <Row gap={2}>
           <Field style={{ width: 90 }} label={t('sites.number')} value={f.house_number ?? ''} onChangeText={(v) => set('house_number', v)} />
           <Field style={{ flex: 1 }} label={t('sites.street')} value={f.street ?? ''} onChangeText={(v) => set('street', v)} />
@@ -199,6 +217,7 @@ export default function SiteEdit() {
               <Text style={{ color: theme.primary, fontWeight: '700' }}>{t('sites.add_photo')}</Text></View>}
         </Pressable>
         <Field label={t('home.instructions')} value={f.instructions ?? ''} onChangeText={(v) => set('instructions', v)} multiline />
+        <Field label={t('sites.notes')} value={f.notes ?? ''} onChangeText={(v) => set('notes', v)} multiline />
       </Card>
 
       <Card style={{ gap: spacing(2) }}>

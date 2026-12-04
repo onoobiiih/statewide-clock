@@ -1,5 +1,5 @@
 import 'react-native-url-polyfill/auto';
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import * as Crypto from 'expo-crypto';
 import { createClient } from '@supabase/supabase-js';
 import { secureStorage } from './storage';
@@ -9,7 +9,7 @@ export { secureStorage };
 const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
 const anonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
 if (!url || !anonKey) {
-  console.warn('StateWide Clock: set EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY in .env');
+  console.warn('ONOOBI Timesheet: set EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY in .env');
 }
 
 export const supabase = createClient(url ?? 'http://localhost', anonKey ?? 'missing', {
@@ -17,7 +17,9 @@ export const supabase = createClient(url ?? 'http://localhost', anonKey ?? 'miss
     storage: secureStorage,
     autoRefreshToken: true,
     persistSession: true,
-    detectSessionInUrl: false,
+    // web: activation links (magic links) land on /activate with the session in the URL
+    detectSessionInUrl: Platform.OS === 'web',
+    flowType: 'implicit',
   },
 });
 
@@ -26,12 +28,21 @@ AppState.addEventListener('change', (state) => {
   else supabase.auth.stopAutoRefresh();
 });
 
-export const LOGIN_DOMAIN = process.env.EXPO_PUBLIC_EMPLOYEE_LOGIN_DOMAIN || 'employees.statewideclock.app';
+export const LOGIN_DOMAIN = process.env.EXPO_PUBLIC_EMPLOYEE_LOGIN_DOMAIN || 'employees.onoobi.app';
 
-/** Usernames become a synthetic e-mail; admins may sign in with their real e-mail. */
-export function loginToEmail(identifier: string) {
+export const COMPANY_CODE_RE = /^[A-Z]{2,3}-[0-9]{5}$/;
+export const normalizeCompanyCode = (code: string) => code.trim().toUpperCase().replace(/\s+/g, '');
+
+/**
+ * Employees without e-mail sign in with Company ID + username (user@sw-10482.employees.onoobi.app).
+ * Anyone with a real e-mail (owners, admins, employees given an e-mail) signs in with it directly.
+ */
+export function loginToEmail(identifier: string, companyCode?: string | null) {
   const id = identifier.trim().toLowerCase();
-  return id.includes('@') ? id : `${id}@${LOGIN_DOMAIN}`;
+  if (id.includes('@')) return id;
+  const code = normalizeCompanyCode(companyCode ?? '');
+  if (!COMPANY_CODE_RE.test(code)) return null;
+  return `${id}@${code.toLowerCase()}.${LOGIN_DOMAIN}`;
 }
 
 /** Signed URL for a private storage object (avatars, site photos, selfies). */
@@ -49,8 +60,9 @@ export async function signedUrl(bucket: string, path: string | null | undefined)
 /** Upload a local file URI (from image picker / camera) to a storage bucket. */
 export async function uploadImage(bucket: string, path: string, uri: string) {
   const res = await fetch(uri);
-  const buf = await res.arrayBuffer();
-  const { error } = await supabase.storage.from(bucket).upload(path, buf, { contentType: 'image/jpeg', upsert: true });
+  const blob = await res.blob();
+  const buf = await new Response(blob).arrayBuffer();
+  const { error } = await supabase.storage.from(bucket).upload(path, buf, { contentType: blob.type || 'image/jpeg', upsert: true });
   if (error) throw error;
   return path;
 }

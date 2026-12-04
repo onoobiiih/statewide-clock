@@ -9,7 +9,7 @@ import { ReportMeta, csvText, dailyRows, employeeRows, fileName, reportHtml, sit
 export type { ReportMeta };
 
 async function share(uri: string, mimeType: string, UTI?: string) {
-  if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(uri, { mimeType, UTI, dialogTitle: 'StateWide Clock' });
+  if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(uri, { mimeType, UTI, dialogTitle: 'ONOOBI Timesheet' });
 }
 
 export function buildWorkbook(r: PayrollResult, m: ReportMeta) {
@@ -36,6 +36,15 @@ export async function exportXlsx(r: PayrollResult, m: ReportMeta) {
 export async function exportPdf(r: PayrollResult, m: ReportMeta) {
   const { uri } = await Print.printToFileAsync({ html: reportHtml(r, m), base64: false });
   const dest = FileSystem.cacheDirectory + fileName(m, 'pdf');
+  await FileSystem.deleteAsync(dest, { idempotent: true }).catch(() => {});
+  await FileSystem.moveAsync({ from: uri, to: dest }).catch(() => {});
+  await share((await FileSystem.getInfoAsync(dest)).exists ? dest : uri, 'application/pdf', 'com.adobe.pdf');
+}
+
+/** Prints/shares any HTML document as PDF (used for the employee welcome letter). */
+export async function printHtml(html: string, name: string) {
+  const { uri } = await Print.printToFileAsync({ html, base64: false });
+  const dest = FileSystem.cacheDirectory + name;
   await FileSystem.deleteAsync(dest, { idempotent: true }).catch(() => {});
   await FileSystem.moveAsync({ from: uri, to: dest }).catch(() => {});
   await share((await FileSystem.getInfoAsync(dest)).exists ? dest : uri, 'application/pdf', 'com.adobe.pdf');

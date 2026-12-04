@@ -4,16 +4,16 @@ const RED = '#D7262E';
 const mapsKey = process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY;
 
 const config: ExpoConfig = {
-  name: 'StateWide Clock Admin',
-  slug: 'statewide-clock-admin',
-  scheme: 'statewideclockadmin',
+  name: 'ONOOBI Timesheet Admin',
+  slug: 'onoobi-timesheet-admin',
+  scheme: 'onoobiadmin',
   version: '1.0.0',
   orientation: 'default',
   icon: './assets/icon.png',
   userInterfaceStyle: 'automatic',
   splash: { image: './assets/splash.png', resizeMode: 'contain', backgroundColor: '#FFFFFF' },
   ios: {
-    bundleIdentifier: 'com.statewide.clock.admin',
+    bundleIdentifier: 'com.onoobi.timesheet.admin',
     supportsTablet: true,
     config: { googleMapsApiKey: mapsKey },
     infoPlist: {
@@ -23,7 +23,7 @@ const config: ExpoConfig = {
     },
   },
   android: {
-    package: 'com.statewide.clock.admin',
+    package: 'com.onoobi.timesheet.admin',
     adaptiveIcon: { foregroundImage: './assets/adaptive-icon.png', backgroundColor: '#FFFFFF' },
     config: { googleMaps: { apiKey: mapsKey } },
     permissions: ['ACCESS_COARSE_LOCATION', 'ACCESS_FINE_LOCATION', 'CAMERA', 'POST_NOTIFICATIONS'],
@@ -32,8 +32,8 @@ const config: ExpoConfig = {
     bundler: 'metro',
     output: 'single',          // single-page app: deploy dist/ to any static host
     favicon: './assets/favicon.png',
-    name: 'StateWide Clock Admin',
-    shortName: 'StateWide',
+    name: 'ONOOBI Timesheet Admin',
+    shortName: 'ONOOBI Admin',
     themeColor: RED,
     backgroundColor: '#FFFFFF',
   },

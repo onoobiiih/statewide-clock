@@ -9,6 +9,7 @@ export interface Fix { lat: number; lng: number; accuracy: number | null; mocked
 
 export interface QueuedEvent {
   client_uuid: string;
+  company_id: string;
   type: EventType;
   site_id: string | null;
   lat: number | null; lng: number | null; accuracy: number | null; mocked: boolean;
@@ -71,10 +72,11 @@ function isNetworkError(e: any) {
 async function sendOnline(ev: QueuedEvent, uid: string, offline: boolean): Promise<ClockResult> {
   let selfiePath: string | null = null;
   if (ev.selfie_uri) {
-    selfiePath = `${uid}/${ev.client_uuid}.jpg`;
+    selfiePath = `${ev.company_id}/${uid}/${ev.client_uuid}.jpg`;
     await uploadImage('selfies', selfiePath, ev.selfie_uri);
   }
   const { data, error } = await supabase.rpc('clock_event', {
+    p_company_id: ev.company_id,
     p_type: ev.type,
     p_site_id: ev.site_id,
     p_lat: ev.lat, p_lng: ev.lng, p_accuracy: ev.accuracy,
@@ -92,10 +94,11 @@ async function sendOnline(ev: QueuedEvent, uid: string, offline: boolean): Promi
  * Performs a clock action. Returns the server result, or {ok:true, queued:true} when stored offline.
  */
 export async function clockAction(opts: {
-  uid: string; type: EventType; siteId: string | null; fix: Fix | null; selfieUri?: string | null;
+  uid: string; companyId: string; type: EventType; siteId: string | null; fix: Fix | null; selfieUri?: string | null;
 }): Promise<ClockResult & { queued?: boolean }> {
   const ev: QueuedEvent = {
     client_uuid: newUuid(),
+    company_id: opts.companyId,
     type: opts.type,
     site_id: opts.siteId,
     lat: opts.fix?.lat ?? null, lng: opts.fix?.lng ?? null, accuracy: opts.fix?.accuracy ?? null,
@@ -145,6 +148,7 @@ export async function flushQueue(uid: string, tz: string = DEFAULT_TZ): Promise<
         failed++;
         await write(FAILED, [...(await getFailed()), { ...ev, error: r.error ?? 'generic' }]);
         await supabase.from('correction_requests').insert({
+          company_id: ev.company_id,
           employee_id: uid,
           work_date: localDate(new Date(ev.client_time), tz),
           event_type: ev.type,

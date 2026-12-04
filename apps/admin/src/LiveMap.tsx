@@ -2,15 +2,15 @@ import React, { useEffect, useMemo, useRef } from 'react';
 import { Text, View } from 'react-native';
 import MapView, { Circle, Marker, PROVIDER_GOOGLE, Polyline } from 'react-native-maps';
 import { useTheme } from '@statewide/shared';
-import { DEFAULT_REGION, memberColor, MapLegend } from './mapShared';
+import { DEFAULT_REGION, memberColor, MapLegend, initialsOf } from './mapShared';
 import type { WorkSite } from '@statewide/shared';
 import type { LiveMember } from './useLiveTeam';
 
 export { DEFAULT_REGION, memberColor, MapLegend };
 
-export function LiveMap({ members, sites, onSelect, height, trail, interactive = true }: {
+export function LiveMap({ members, sites, onSelect, height, trail, interactive = true, satellite = false }: {
   members: LiveMember[]; sites: WorkSite[]; onSelect?: (m: LiveMember) => void; height?: number;
-  trail?: { latitude: number; longitude: number }[]; interactive?: boolean;
+  trail?: { latitude: number; longitude: number }[]; interactive?: boolean; satellite?: boolean;
 }) {
   const { theme } = useTheme();
   const ref = useRef<MapView>(null);
@@ -39,7 +39,7 @@ export function LiveMap({ members, sites, onSelect, height, trail, interactive =
       initialRegion={DEFAULT_REGION}
       userInterfaceStyle={theme.mode === 'dark' ? 'dark' : 'light'}
       scrollEnabled={interactive} zoomEnabled={interactive} rotateEnabled={false} pitchEnabled={false}
-      showsCompass={false} toolbarEnabled={false}
+      showsCompass={false} toolbarEnabled={false} mapType={satellite ? 'hybrid' : 'standard'}
     >
       {sites.filter((s) => s.active).map((s) => (
         <React.Fragment key={s.id}>
@@ -56,7 +56,7 @@ export function LiveMap({ members, sites, onSelect, height, trail, interactive =
       {trail && trail.length > 1 && <Polyline coordinates={trail} strokeColor="#3B82F6" strokeWidth={4} />}
       {located.map((m) => {
         const c = memberColor(theme, m);
-        const initials = m.profile.full_name.split(' ').filter(Boolean).slice(0, 2).map((p) => p[0]).join('').toUpperCase();
+        const initials = initialsOf(m.profile.full_name);
         return (
           <Marker key={m.profile.id} coordinate={{ latitude: m.shift!.last_lat!, longitude: m.shift!.last_lng! }}
             onPress={() => onSelect?.(m)} tracksViewChanges={false} anchor={{ x: 0.5, y: 0.5 }}>

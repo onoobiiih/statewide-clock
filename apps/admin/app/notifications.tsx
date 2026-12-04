@@ -2,7 +2,7 @@ import React from 'react';
 import { router } from 'expo-router';
 import {
   Button, Card, Empty, ListItem, Screen,
-  formatDateTime, notificationTitle, supabase, useCompanySettings, useI18n, useLoader, useRealtime,
+  formatDateTime, notificationTitle, supabase, useAuth, useCompanySettings, useI18n, useLoader, useRealtime,
 } from '@statewide/shared';
 import type { AppNotification } from '@statewide/shared';
 
@@ -15,17 +15,18 @@ const ICONS: Record<string, any> = {
 export default function Notifications() {
   const { t, lang } = useI18n();
   const { tz } = useCompanySettings();
+  const { companyId } = useAuth();
   const { data, loading, reload } = useLoader(async () => {
-    const { data } = await supabase.from('notifications').select('*').is('recipient_id', null)
+    const { data } = await supabase.from('notifications').select('*').eq('company_id', companyId!).is('recipient_id', null)
       .order('created_at', { ascending: false }).limit(200);
     return (data ?? []) as AppNotification[];
-  }, []);
-  useRealtime('notifs', [['notifications']], reload);
+  }, [companyId]);
+  useRealtime('notifs-' + companyId, [['notifications', `company_id=eq.${companyId}`]], reload, !!companyId);
 
   const unread = (data ?? []).filter((n) => !n.read_at).map((n) => n.id);
   const open = async (n: AppNotification) => {
     if (!n.read_at) await supabase.from('notifications').update({ read_at: new Date().toISOString() }).eq('id', n.id);
-    if (n.type === 'correction_request') router.push('/corrections');
+    if (n.type === 'correction_request') router.push('/timesheets');
     else if (n.data?.shift_id) router.push(`/shift/${n.data.shift_id}`);
     else if (n.data?.employee_id) router.push(`/employee/${n.data.employee_id}`);
     reload();

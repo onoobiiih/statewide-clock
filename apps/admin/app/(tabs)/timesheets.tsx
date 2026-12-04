@@ -2,31 +2,32 @@ import React, { useState } from 'react';
 import { router } from 'expo-router';
 import {
   Banner, Body, confirmAsk, Button, Card, Empty, Field, Label, Row, Screen, Segmented, StatusPill,
-  errorText, formatDate, formatDateTime, formatTime, supabase, useCompanySettings, useI18n, useLoader, useRealtime, spacing,
+  Title, errorText, formatDate, formatDateTime, formatTime, supabase, useAuth, useCompanySettings, useI18n, useLoader, useRealtime, spacing,
 } from '@statewide/shared';
-import type { CorrectionRequest, Profile, TimeEvent, WorkSite } from '@statewide/shared';
+import type { CorrectionRequest, TimeEvent, WorkSite } from '@statewide/shared';
 
 export default function Corrections() {
   const { t, lang } = useI18n();
   const { tz } = useCompanySettings();
+  const { companyId } = useAuth();
   const [tab, setTab] = useState<'pending' | 'offline' | 'done'>('pending');
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [msg, setMsg] = useState<{ tone: 'success' | 'danger'; text: string } | null>(null);
 
   const { data, loading, reload } = useLoader(async () => {
     const [reqs, evs, profs, sites] = await Promise.all([
-      supabase.from('correction_requests').select('*').order('created_at', { ascending: false }).limit(200),
-      supabase.from('time_events').select('*').eq('validation_status', 'pending').order('event_time'),
-      supabase.from('profiles').select('id,full_name'),
-      supabase.from('work_sites').select('id,name'),
+      supabase.from('correction_requests').select('*').eq('company_id', companyId!).order('created_at', { ascending: false }).limit(200),
+      supabase.from('time_events').select('*').eq('company_id', companyId!).eq('validation_status', 'pending').order('event_time'),
+      supabase.from('memberships').select('user_id, profile:profiles!memberships_user_id_fkey(full_name)').eq('company_id', companyId!),
+      supabase.from('work_sites').select('id,name').eq('company_id', companyId!),
     ]);
     return {
       reqs: (reqs.data ?? []) as CorrectionRequest[], events: (evs.data ?? []) as TimeEvent[],
-      names: new Map(((profs.data ?? []) as Pick<Profile, 'id' | 'full_name'>[]).map((p) => [p.id, p.full_name])),
+      names: new Map(((profs.data ?? []) as any[]).map((p) => [p.user_id as string, (p.profile?.full_name ?? '—') as string])),
       sites: new Map(((sites.data ?? []) as Pick<WorkSite, 'id' | 'name'>[]).map((s) => [s.id, s.name])),
     };
-  }, []);
-  useRealtime('corr', [['correction_requests'], ['time_events']], reload);
+  }, [companyId]);
+  useRealtime('corr-' + companyId, [['correction_requests', `company_id=eq.${companyId}`], ['time_events', `company_id=eq.${companyId}`]], reload, !!companyId);
 
   const review = async (r: CorrectionRequest, approve: boolean) => {
     setMsg(null);
@@ -45,7 +46,8 @@ export default function Corrections() {
   const done = data?.reqs.filter((r) => r.status !== 'pending') ?? [];
 
   return (
-    <Screen edges={['bottom']} refreshing={loading} onRefresh={reload}>
+    <Screen refreshing={loading} onRefresh={reload}>
+      <Title sub={t('timesheets.subtitle')}>{t('nav.timesheets')}</Title>
       <Segmented value={tab} onChange={setTab} options={[
         { value: 'pending', label: `${t('corrections.pending')} (${pending.length})` },
         { value: 'offline', label: `${t('corrections.offline')} (${data?.events.length ?? 0})` },

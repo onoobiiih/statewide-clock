@@ -3,6 +3,7 @@ import { Platform, useWindowDimensions } from 'react-native';
 import { supabase } from './supabase';
 import type { CompanySettings } from './types';
 import { DEFAULT_TZ } from './format';
+import { useAuth } from './auth';
 
 export function useNow(intervalMs = 1000) {
   const [now, setNow] = useState(() => new Date());
@@ -10,15 +11,17 @@ export function useNow(intervalMs = 1000) {
   return now;
 }
 
-let settingsCache: CompanySettings | null = null;
+/** Settings and time zone of the company currently selected by the user. */
 export function useCompanySettings() {
-  const [s, setS] = useState<CompanySettings | null>(settingsCache);
+  const { companyId, company } = useAuth();
+  const [s, setS] = useState<CompanySettings | null>(null);
   const load = useCallback(async () => {
-    const { data } = await supabase.from('company_settings').select('*').eq('id', 1).single();
-    if (data) { settingsCache = data as CompanySettings; setS(settingsCache); }
-  }, []);
+    if (!companyId) { setS(null); return; }
+    const { data } = await supabase.from('company_settings').select('*').eq('company_id', companyId).maybeSingle();
+    if (data) setS(data as CompanySettings);
+  }, [companyId]);
   useEffect(() => { load(); }, [load]);
-  return { settings: s, tz: s?.timezone ?? DEFAULT_TZ, reload: load };
+  return { settings: s, tz: company?.timezone ?? DEFAULT_TZ, reload: load };
 }
 
 /**

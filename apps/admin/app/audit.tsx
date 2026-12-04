@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Text } from 'react-native';
 import {
-  Card, Empty, ListItem, Screen, Sheet, formatDateTime, supabase, useCompanySettings, useI18n, useLoader, useTheme,
+  Card, Empty, ListItem, Screen, Sheet, formatDateTime, supabase, useAuth, useCompanySettings, useI18n, useLoader, useTheme,
 } from '@statewide/shared';
 
 interface AuditRow { id: number; actor_id: string | null; action: string; entity: string; entity_id: string | null; before: any; after: any; created_at: string }
@@ -10,14 +10,15 @@ export default function Audit() {
   const { t, lang } = useI18n();
   const { theme } = useTheme();
   const { tz } = useCompanySettings();
+  const { companyId } = useAuth();
   const [open, setOpen] = useState<AuditRow | null>(null);
   const { data, loading, reload } = useLoader(async () => {
     const [a, p] = await Promise.all([
-      supabase.from('audit_log').select('*').order('created_at', { ascending: false }).limit(300),
-      supabase.from('profiles').select('id,full_name'),
+      supabase.from('audit_log').select('*').eq('company_id', companyId!).order('created_at', { ascending: false }).limit(300),
+      supabase.from('memberships').select('user_id, profile:profiles!memberships_user_id_fkey(full_name)').eq('company_id', companyId!),
     ]);
-    return { rows: (a.data ?? []) as AuditRow[], names: new Map(((p.data ?? []) as any[]).map((x) => [x.id, x.full_name as string])) };
-  }, []);
+    return { rows: (a.data ?? []) as AuditRow[], names: new Map(((p.data ?? []) as any[]).map((x) => [x.user_id as string, (x.profile?.full_name ?? '—') as string])) };
+  }, [companyId]);
 
   return (
     <Screen edges={['bottom']} refreshing={loading} onRefresh={reload}>

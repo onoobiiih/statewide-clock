@@ -11,7 +11,7 @@ export type TParams = Record<string, string | number | undefined | null>;
 export type TFn = (key: TKey, params?: TParams) => string;
 
 const dict: Record<Lang, Record<TKey, string>> = { en, pt, es };
-const KEY = 'sw.lang';
+const KEY = 'onoobi.lang';
 
 export function translate(lang: Lang, key: TKey, params?: TParams) {
   let s = dict[lang]?.[key] ?? en[key] ?? String(key);
@@ -46,6 +46,11 @@ export const LANGS: { code: Lang; label: string }[] = [
   { code: 'pt', label: 'Português' },
   { code: 'es', label: 'Español' },
 ];
+
+/** Translation if the key exists, otherwise the fallback (for data-driven keys like plan codes). */
+export function tOr(t: TFn, key: string, fallback: string) {
+  return key in en ? t(key as TKey) : fallback;
+}
 
 /** Error codes returned by the server → user-facing message */
 export function errorText(t: TFn, code: string | undefined, extra?: TParams) {

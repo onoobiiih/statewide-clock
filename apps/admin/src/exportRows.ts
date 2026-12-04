@@ -2,6 +2,11 @@ import type { PayrollResult } from '@statewide/shared';
 
 export interface ReportMeta {
   company: string;
+  companyCode?: string;
+  companyDetails?: string;   // address / contact line
+  brandColor?: string;
+  logoUrl?: string | null;
+  signature?: string;
   from: string;
   to: string;
   generatedAt: string;
@@ -56,7 +61,7 @@ export function toCsv(rows: Record<string, unknown>[]) {
 const h = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 const usd = (v: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(v);
 
-export const fileName = (m: ReportMeta, ext: string) => `StateWide-Clock_${m.from}_${m.to}.${ext}`;
+export const fileName = (m: ReportMeta, ext: string) => `ONOOBI-Timesheet_${m.companyCode ?? ''}_${m.from}_${m.to}.${ext}`;
 
 export function csvText(r: PayrollResult, m: ReportMeta) {
   return '\uFEFF' + toCsv(dailyRows(r, m)) + '\n\n' + toCsv(employeeRows(r, m)) + '\n\n' + toCsv(siteRows(r, m));
@@ -75,9 +80,9 @@ export function reportHtml(r: PayrollResult, m: ReportMeta) {
   const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>
     @page { margin: 18mm 12mm; }
     body { font-family: -apple-system, Helvetica, Arial, sans-serif; color: #16181D; font-size: 10px; }
-    header { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 3px solid #D7262E; padding-bottom: 8px; margin-bottom: 14px; }
-    h1 { margin: 0; font-size: 20px; } h1 span { color: #D7262E; }
-    h2 { font-size: 13px; margin: 18px 0 6px; color: #D7262E; }
+    header { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 3px solid ${m.brandColor ?? '#4F46E5'}; padding-bottom: 8px; margin-bottom: 14px; }
+    h1 { margin: 0; font-size: 20px; } h1 span { color: ${m.brandColor ?? '#4F46E5'}; }
+    h2 { font-size: 13px; margin: 18px 0 6px; color: ${m.brandColor ?? '#4F46E5'}; }
     .muted { color: #6B7280; }
     .kpis { display: flex; gap: 10px; margin: 8px 0 4px; }
     .kpi { flex: 1; background: #F2F3F5; border-radius: 8px; padding: 8px 10px; }
@@ -89,7 +94,9 @@ export function reportHtml(r: PayrollResult, m: ReportMeta) {
     footer { margin-top: 18px; font-size: 8px; color: #6B7280; }
   </style></head><body>
     <header>
-      <div><h1>StateWide <span>Clock</span></h1><div class="muted">${h(m.company)}</div></div>
+      <div>${m.logoUrl ? `<img src="${h(m.logoUrl)}" style="height:40px;margin-bottom:6px"/>` : `<h1>${h(m.company)}</h1>`}
+        <div class="muted">${h([m.company, m.companyCode].filter(Boolean).join(' · '))}</div>
+        ${m.companyDetails ? `<div class="muted">${h(m.companyDetails)}</div>` : ''}</div>
       <div style="text-align:right"><b>${h(L.title)}</b><br/>${h(m.from)} → ${h(m.to)}</div>
     </header>
     <div class="kpis">
@@ -101,7 +108,7 @@ export function reportHtml(r: PayrollResult, m: ReportMeta) {
     <h2>${h(L.summary_sheet)}</h2>${table(employeeRows(r, m), [L.rate, L.gross])}
     <h2>${h(L.sites_sheet)}</h2>${table(siteRows(r, m), [L.cost])}
     <h2>${h(L.daily_sheet)}</h2>${table(dailyRows(r, m), [L.gross])}
-    <footer>${h(L.footer)} · ${h(m.generatedAt)}</footer>
+    <footer>${h(L.footer)} · ${h(m.generatedAt)}<br/>${h(m.signature ?? 'Powered by ONOOBI Technologies')}</footer>
   </body></html>`;
   return html;
 }

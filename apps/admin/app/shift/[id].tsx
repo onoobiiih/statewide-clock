@@ -6,7 +6,7 @@ import {
   errorText, formatDate, formatMinutes, formatTime, shiftIntervals, summarize, supabase, useCompanySettings,
   useI18n, useLoader, useRealtime, useTheme, spacing,
 } from '@statewide/shared';
-import type { LocationPing, Profile, Shift, TimeEvent, WorkSite } from '@statewide/shared';
+import type { LocationPing, Membership, Profile, Shift, TimeEvent, WorkSite } from '@statewide/shared';
 import { LiveMap } from '../../src/LiveMap';
 
 export default function ShiftDetail() {
@@ -18,15 +18,16 @@ export default function ShiftDetail() {
 
   const { data, reload } = useLoader(async () => {
     const { data: shift } = await supabase.from('shifts').select('*').eq('id', id).single();
-    const [p, ev, pings, sites] = await Promise.all([
+    const [p, ev, pings, sites, mem] = await Promise.all([
       supabase.from('profiles').select('*').eq('id', shift!.employee_id).single(),
       supabase.from('time_events').select('*').eq('shift_id', id).order('event_time'),
       supabase.from('location_pings').select('*').eq('shift_id', id).order('recorded_at').limit(5000),
-      supabase.from('work_sites').select('*'),
+      supabase.from('work_sites').select('*').eq('company_id', shift!.company_id),
+      supabase.from('memberships').select('*').eq('company_id', shift!.company_id).eq('user_id', shift!.employee_id).single(),
     ]);
     return {
       shift: shift as Shift, profile: p.data as Profile, events: (ev.data ?? []) as TimeEvent[],
-      pings: (pings.data ?? []) as LocationPing[], sites: (sites.data ?? []) as WorkSite[],
+      pings: (pings.data ?? []) as LocationPing[], sites: (sites.data ?? []) as WorkSite[], membership: mem.data as Membership,
     };
   }, [id]);
 
@@ -38,14 +39,14 @@ export default function ShiftDetail() {
   }, [data?.sites]);
 
   if (!data) return <Screen><Body muted>{t('common.loading')}</Body></Screen>;
-  const { shift, profile, events, pings, sites } = data;
+  const { shift, profile, events, pings, sites, membership } = data;
   const open = shift.status !== 'closed';
   const sum = summarize(shiftIntervals(events, open), settings?.paid_break_max_minutes ?? 20, settings?.travel_pay_mode !== 'unpaid');
   const usedSites = sites.filter((s) => events.some((e) => e.site_id === s.id || e.target_site_id === s.id));
   const trail = pings.map((p) => ({ latitude: p.latitude, longitude: p.longitude }));
   const outsideCount = pings.filter((p) => p.inside_area === false).length;
   const pending = events.filter((e) => e.validation_status === 'pending');
-  const member = { profile, shift, state: (shift.outside_area ? 'outside' : shift.status) as any, stale: false };
+  const member = { profile, membership, shift, state: (shift.outside_area ? 'outside' : shift.status) as any, stale: false };
 
   return (
     <Screen edges={['bottom']}>

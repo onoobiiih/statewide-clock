@@ -2,83 +2,109 @@ import React, { createContext, useContext, useEffect, useMemo, useState } from '
 import { useColorScheme } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { ShiftStatus } from './types';
+import { ensureContrast, mix, onColor, readableFill, shade, isHex } from './colors';
 
-export const brand = {
-  red: '#D7262E',
-  redDark: '#A81D24',
-  white: '#FFFFFF',
-  gray: '#F2F3F5',
+/** ONOOBI platform identity (used on public pages and when no company brand is loaded). */
+export const ONOOBI = {
+  name: 'ONOOBI Timesheet',
+  company: 'ONOOBI Technologies',
+  signature: 'Powered by ONOOBI Technologies',
+  slogan: 'Your Workforce. Your Time. Your Control.',
+  version: '3.0 — Multi-Company Workforce Management',
+  primary: '#4F46E5',
+  secondary: '#0F172A',
+  accent: '#06B6D4',
 };
 
-const light = {
-  mode: 'light' as 'light' | 'dark',
-  primary: brand.red,
-  primaryPressed: brand.redDark,
-  onPrimary: '#FFFFFF',
-  primarySoft: '#FDECEC',
-  bg: '#F6F7F9',
-  card: '#FFFFFF',
-  cardAlt: '#F2F3F5',
-  border: '#E4E6EA',
-  text: '#16181D',
-  textMuted: '#6B7280',
-  input: '#FFFFFF',
-  success: '#16A34A',
-  warning: '#EAB308',
-  orange: '#F97316',
-  danger: '#DC2626',
-  neutral: '#9CA3AF',
-  overlay: 'rgba(0,0,0,0.4)',
-};
+export interface Brand {
+  primary?: string;
+  secondary?: string;
+  accent?: string;
+  button_style?: 'rounded' | 'pill' | 'square';
+  theme?: 'system' | 'light' | 'dark';
+}
 
-const dark: typeof light = {
-  ...light,
-  mode: 'dark',
-  primary: '#E5484D',
-  primaryPressed: '#C9353A',
-  primarySoft: '#3B1517',
-  bg: '#0F1115',
-  card: '#181B21',
-  cardAlt: '#20242B',
-  border: '#2A2E36',
-  text: '#F3F4F6',
-  textMuted: '#9CA3AF',
-  input: '#20242B',
-  overlay: 'rgba(0,0,0,0.6)',
-};
+type Mode = 'light' | 'dark';
 
-export type Theme = typeof light;
+function buildTheme(mode: Mode, brand: Brand) {
+  const p = readableFill(isHex(brand.primary ?? '') ? brand.primary! : ONOOBI.primary);
+  const s = isHex(brand.secondary ?? '') ? brand.secondary! : ONOOBI.secondary;
+  const a = isHex(brand.accent ?? '') ? brand.accent! : ONOOBI.accent;
+  const light = mode === 'light';
+  const bg = light ? '#F7F7F8' : '#0B0D12';
+  const card = light ? '#FFFFFF' : '#14161D';
+  return {
+    mode,
+    primary: p,
+    primaryPressed: shade(p, -0.08),
+    onPrimary: onColor(p),
+    primarySoft: light ? mix(p, '#FFFFFF', 0.9) : mix(p, '#0B0D12', 0.78),
+    primaryText: ensureContrast(p, card),            // brand color safe for text/icons on cards
+    secondary: s,
+    accent: a,
+    bg,
+    card,
+    cardAlt: light ? '#F1F2F4' : '#1B1E27',
+    border: light ? '#E6E7EB' : '#252833',
+    text: light ? '#0F1115' : '#F4F5F7',
+    textMuted: light ? '#6B7080' : '#9095A3',
+    input: light ? '#FFFFFF' : '#1B1E27',
+    success: '#16A34A',
+    warning: '#EAB308',
+    orange: '#F97316',
+    danger: '#DC2626',
+    neutral: '#9CA3AF',
+    overlay: light ? 'rgba(15,17,21,0.35)' : 'rgba(0,0,0,0.6)',
+    buttonRadius: brand.button_style === 'pill' ? 999 : brand.button_style === 'square' ? 6 : 12,
+  };
+}
+
+export type Theme = ReturnType<typeof buildTheme>;
 export type ThemePref = 'system' | 'light' | 'dark';
 
-/** Map colors used by status indicators (spec section 5). */
 export function statusColor(theme: Theme, status: ShiftStatus | 'outside' | 'unknown') {
   switch (status) {
-    case 'working': return theme.success;     // green
-    case 'break': return theme.warning;       // yellow
-    case 'traveling': return '#3B82F6';       // blue: moving between sites
-    case 'outside': return theme.orange;      // orange
-    case 'closed': return theme.danger;       // red
-    default: return theme.neutral;            // gray
+    case 'working': return theme.success;
+    case 'break': return theme.warning;
+    case 'traveling': return '#3B82F6';
+    case 'outside': return theme.orange;
+    case 'closed': return theme.danger;
+    default: return theme.neutral;
   }
 }
 
 export const spacing = (n: number) => n * 4;
-export const radius = { sm: 8, md: 12, lg: 18, xl: 24, pill: 999 };
+export const radius = { sm: 8, md: 12, lg: 16, xl: 22, pill: 999 };
 
-interface Ctx { theme: Theme; pref: ThemePref; setPref: (p: ThemePref) => void }
-const ThemeContext = createContext<Ctx>({ theme: light, pref: 'system', setPref: () => {} });
-const KEY = 'sw.theme';
+interface Ctx { theme: Theme; pref: ThemePref; setPref: (p: ThemePref) => void; brand: Brand; setBrand: (b: Brand | null) => void }
+const ThemeContext = createContext<Ctx>({
+  theme: buildTheme('light', {}), pref: 'system', setPref: () => {}, brand: {}, setBrand: () => {},
+});
+const KEY = 'onoobi.theme';
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const system = useColorScheme();
   const [pref, setPrefState] = useState<ThemePref>('system');
+  const [brand, setBrandState] = useState<Brand>({});
   useEffect(() => { AsyncStorage.getItem(KEY).then((v) => v && setPrefState(v as ThemePref)).catch(() => {}); }, []);
   const setPref = (p: ThemePref) => { setPrefState(p); AsyncStorage.setItem(KEY, p).catch(() => {}); };
+  const setBrand = (b: Brand | null) => setBrandState(b ?? {});
   const theme = useMemo(() => {
-    const m = pref === 'system' ? system ?? 'light' : pref;
-    return m === 'dark' ? dark : light;
-  }, [pref, system]);
-  return <ThemeContext.Provider value={{ theme, pref, setPref }}>{children}</ThemeContext.Provider>;
+    // user choice wins; otherwise the company's preferred theme; otherwise the device setting
+    const mode: Mode = pref !== 'system' ? pref
+      : brand.theme && brand.theme !== 'system' ? brand.theme
+        : (system ?? 'light') === 'dark' ? 'dark' : 'light';
+    return buildTheme(mode, brand);
+  }, [pref, system, brand]);
+  return <ThemeContext.Provider value={{ theme, pref, setPref, brand, setBrand }}>{children}</ThemeContext.Provider>;
 }
 
 export const useTheme = () => useContext(ThemeContext);
+export { buildTheme };
+
+/** Renders children with a draft brand (Company Branding live preview) without touching the real theme. */
+export function BrandPreview({ brand, mode, children }: { brand: Brand; mode: Mode; children: React.ReactNode }) {
+  const parent = useContext(ThemeContext);
+  const theme = useMemo(() => buildTheme(mode, brand), [mode, JSON.stringify(brand)]);
+  return <ThemeContext.Provider value={{ ...parent, theme, brand }}>{children}</ThemeContext.Provider>;
+}

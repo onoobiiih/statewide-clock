@@ -17,7 +17,7 @@ function Gate() {
 
   useEffect(() => { if (profile) registerForPush(); }, [profile?.id]);
 
-  // Never keep tracking without an open shift (e.g. after sign-out or a shift closed by an admin)
+  // Never keep tracking without an open shift (after sign-out or a shift closed by an admin)
   useEffect(() => {
     (async () => {
       if (!(await isTracking())) return;
@@ -32,11 +32,11 @@ function Gate() {
     return (
       <LoginScreen
         subtitle={t('app.employee')}
-        identifierLabel={t('auth.username')}
-        onForgot={async (u) => { await supabase.rpc('request_password_reset', { p_username: u }); }}
+        onForgot={async (code, username) => { await supabase.rpc('request_password_reset', { p_company_code: code, p_username: username }); }}
       />
     );
   }
+  // first access (temporary password or activation link): the person defines a personal password
   if (profile.must_change_password) return <ChangePasswordScreen />;
   if (!profile.privacy_ack_at) return <PrivacyConsent />;
 
@@ -47,18 +47,14 @@ function Gate() {
     }}>
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       <Stack.Screen name="privacy" options={{ title: t('privacy.title'), presentation: 'modal' }} />
+      <Stack.Screen name="activate" options={{ headerShown: false }} />
     </Stack>
   );
 }
 
 function Themed() {
   const { theme } = useTheme();
-  return (
-    <>
-      <StatusBar style={theme.mode === 'dark' ? 'light' : 'dark'} />
-      <Gate />
-    </>
-  );
+  return (<><StatusBar style={theme.mode === 'dark' ? 'light' : 'dark'} /><Gate /></>);
 }
 
 export default function RootLayout() {
@@ -66,7 +62,7 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <ThemeProvider>
         <I18nProvider>
-          <AuthProvider role="employee">
+          <AuthProvider app="employee">
             <Themed />
           </AuthProvider>
         </I18nProvider>

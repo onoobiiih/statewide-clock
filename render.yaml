@@ -2,7 +2,7 @@
 # Render dashboard → New → Blueprint → choose the repo. Fill the env vars when asked.
 services:
   - type: web
-    name: statewide-clock-admin
+    name: onoobi-timesheet-admin
     runtime: static
     buildCommand: npm install && npm --workspace apps/admin run build:web && cp apps/admin/dist/index.html apps/admin/dist/404.html
     staticPublishPath: apps/admin/dist
@@ -23,8 +23,10 @@ services:
         sync: false
       - key: EXPO_PUBLIC_GOOGLE_MAPS_MAP_ID
         sync: false
+      - key: EXPO_PUBLIC_EMPLOYEE_APP_URL
+        sync: false
   - type: web
-    name: statewide-clock-employee
+    name: onoobi-timesheet
     runtime: static
     buildCommand: npm install && npm --workspace apps/employee run build:web && cp apps/employee/dist/index.html apps/employee/dist/404.html
     staticPublishPath: apps/employee/dist

@@ -13,7 +13,7 @@ type ShiftWithEvents = Shift & { time_events: TimeEvent[] };
 export default function History() {
   const { t, lang } = useI18n();
   const { theme } = useTheme();
-  const { profile } = useAuth();
+  const { profile, companyId } = useAuth();
   const { settings, tz } = useCompanySettings();
   const [days, setDays] = useState<'7' | '30' | '90'>('30');
   const [open, setOpen] = useState<ShiftWithEvents | null>(null);
@@ -21,12 +21,12 @@ export default function History() {
   const { data, loading, reload } = useLoader(async () => {
     const from = addDays(localDate(new Date(), tz), -Number(days));
     const [s, sites] = await Promise.all([
-      supabase.from('shifts').select('*, time_events!time_events_shift_id_fkey(*)').eq('employee_id', profile!.id)
+      supabase.from('shifts').select('*, time_events!time_events_shift_id_fkey(*)').eq('employee_id', profile!.id).eq('company_id', companyId!)
         .gte('clock_in_at', from).order('clock_in_at', { ascending: false }),
-      supabase.from('work_sites').select('id,name'),
+      supabase.from('work_sites').select('id,name').eq('company_id', companyId!),
     ]);
     return { shifts: (s.data ?? []) as ShiftWithEvents[], sites: (sites.data ?? []) as Pick<WorkSite, 'id' | 'name'>[] };
-  }, [days, profile?.id, tz]);
+  }, [days, profile?.id, companyId, tz]);
 
   const siteName = useMemo(() => {
     const m = new Map((data?.sites ?? []).map((s) => [s.id, s.name]));

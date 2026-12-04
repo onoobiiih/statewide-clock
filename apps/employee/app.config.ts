@@ -3,20 +3,20 @@ import type { ExpoConfig } from 'expo/config';
 const RED = '#D7262E';
 
 const config: ExpoConfig = {
-  name: 'StateWide Clock',
-  slug: 'statewide-clock-employee',
-  scheme: 'statewideclock',
+  name: 'ONOOBI Timesheet',
+  slug: 'onoobi-timesheet',
+  scheme: 'onoobitimesheet',
   version: '1.0.0',
   orientation: 'portrait',
   icon: './assets/icon.png',
   userInterfaceStyle: 'automatic',
   splash: { image: './assets/splash.png', resizeMode: 'contain', backgroundColor: '#FFFFFF' },
   ios: {
-    bundleIdentifier: 'com.statewide.clock.employee',
+    bundleIdentifier: 'com.onoobi.timesheet',
     supportsTablet: false,
     infoPlist: {
       NSLocationWhenInUseUsageDescription:
-        'StateWide Clock checks that you are at an authorized job site when you clock in.',
+        'ONOOBI Timesheet checks that you are at an authorized job site when you clock in.',
       NSLocationAlwaysAndWhenInUseUsageDescription:
         'While you are clocked in, your location is shared with your employer so your team can be coordinated. Tracking stops when you clock out.',
       NSCameraUsageDescription: 'Used for the optional selfie verification when you clock in or out.',
@@ -24,7 +24,7 @@ const config: ExpoConfig = {
     },
   },
   android: {
-    package: 'com.statewide.clock.employee',
+    package: 'com.onoobi.timesheet',
     adaptiveIcon: { foregroundImage: './assets/adaptive-icon.png', backgroundColor: '#FFFFFF' },
     permissions: [
       'ACCESS_COARSE_LOCATION', 'ACCESS_FINE_LOCATION', 'ACCESS_BACKGROUND_LOCATION',
@@ -35,8 +35,8 @@ const config: ExpoConfig = {
     bundler: 'metro',
     output: 'single',          // single-page app: deploy dist/ to any static host
     favicon: './assets/favicon.png',
-    name: 'StateWide Clock',
-    shortName: 'StateWide',
+    name: 'ONOOBI Timesheet',
+    shortName: 'ONOOBI',
     themeColor: RED,
     backgroundColor: '#FFFFFF',
   },

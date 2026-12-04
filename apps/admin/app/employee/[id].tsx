@@ -3,23 +3,30 @@ import { Pressable, Text, View } from 'react-native';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import {
-  Avatar, Banner, confirmAsk, Body, Button, Card, Chip, Field, Label, ListItem, Row, Screen, Sheet, Toggle,
-  errorText, formatDate, formatTime, newUuid, supabase, uploadImage, useCompanySettings, useI18n, useLoader, useTheme, spacing,
+  Avatar, Banner, Body, Button, Card, Chip, DateTimeField, Field, Label, ListItem, Row, Screen, Segmented, Toggle,
+  ALL_PERMISSIONS, LANGS, confirmAsk, defaultPermissions, errorText, formatDate, formatTime, localDate, newUuid, supabase,
+  uploadImage, useAuth, useCompanySettings, useI18n, useLoader, useTheme, spacing,
 } from '@statewide/shared';
-import type { Profile, Shift, Team, WeekSchedule, WorkSite } from '@statewide/shared';
+import type { Lang, Member, MemberRole, Permission, Shift, Team, WeekSchedule, WorkSite } from '@statewide/shared';
+import { setAccess } from '../../src/accessStore';
 
 const DOW = ['0', '1', '2', '3', '4', '5', '6'] as const;
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+const EMPLOYMENT = ['full_time', 'part_time', 'contractor', 'temporary', 'seasonal'] as const;
+const ROLES: MemberRole[] = ['employee', 'supervisor', 'manager', 'admin'];
 
 interface Form {
-  full_name: string; username: string; password: string; employee_number: string; phone: string; job_title: string;
-  team_id: string | null; hourly_rate: string; schedule: WeekSchedule; avatar_path: string | null; site_ids: string[];
+  full_name: string; username: string; password: string; email: string; phone: string; avatar_path: string | null; language: Lang;
+  employee_number: string; job_title: string; department: string; specialty: string; hire_date: string | null;
+  employment_type: string | null; hourly_rate: string; supervisor_id: string | null; team_id: string | null;
+  schedule: WeekSchedule; custom_fields: { key: string; value: string }[]; site_ids: string[];
+  role: MemberRole; permissions: Partial<Record<Permission, boolean>>;
 }
-
-const empty: Form = {
-  full_name: '', username: '', password: '', employee_number: '', phone: '', job_title: '', team_id: null,
-  hourly_rate: '', avatar_path: null, site_ids: [],
-  schedule: { '1': { start: '07:00', end: '16:00' }, '2': { start: '07:00', end: '16:00' }, '3': { start: '07:00', end: '16:00' }, '4': { start: '07:00', end: '16:00' }, '5': { start: '07:00', end: '16:00' } },
+const blank: Form = {
+  full_name: '', username: '', password: '', email: '', phone: '', avatar_path: null, language: 'en',
+  employee_number: '', job_title: '', department: '', specialty: '', hire_date: null, employment_type: 'full_time',
+  hourly_rate: '', supervisor_id: null, team_id: null, custom_fields: [], site_ids: [], role: 'employee', permissions: {},
+  schedule: Object.fromEntries(['1', '2', '3', '4', '5'].map((d) => [d, { start: '07:00', end: '16:00' }])) as WeekSchedule,
 };
 
 export default function EmployeeEdit() {
@@ -27,242 +34,302 @@ export default function EmployeeEdit() {
   const isNew = id === 'new';
   const { t, lang } = useI18n();
   const { theme } = useTheme();
+  const { companyId, membership: me, can } = useAuth();
   const { tz } = useCompanySettings();
-  const [form, setForm] = useState<Form>(empty);
+  const [f, setF] = useState<Form>({ ...blank, language: lang });
   const [err, setErr] = useState<string | null>(null);
   const [ok, setOk] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [pwOpen, setPwOpen] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
   const [newTeam, setNewTeam] = useState('');
+  const [newUsername, setNewUsername] = useState('');
+  const canManage = can('employees.manage');
+  const canRoles = me?.role === 'owner' || me?.role === 'admin';
 
   const { data, reload } = useLoader(async () => {
-    const [teams, sites, prof, assigns, shifts] = await Promise.all([
-      supabase.from('teams').select('*').order('name'),
-      supabase.from('work_sites').select('*').is('deleted_at', null).order('name'),
-      isNew ? Promise.resolve({ data: null }) : supabase.from('profiles').select('*').eq('id', id).single(),
-      isNew ? Promise.resolve({ data: [] }) : supabase.from('site_assignments').select('site_id').eq('employee_id', id),
-      isNew ? Promise.resolve({ data: [] }) : supabase.from('shifts').select('*').eq('employee_id', id).order('clock_in_at', { ascending: false }).limit(20),
+    const [teams, sites, staff, member, assigns, shifts] = await Promise.all([
+      supabase.from('teams').select('*').eq('company_id', companyId!).order('name'),
+      supabase.from('work_sites').select('*').eq('company_id', companyId!).is('deleted_at', null).order('name'),
+      supabase.from('memberships').select('user_id, role, profile:profiles!memberships_user_id_fkey(full_name)')
+        .eq('company_id', companyId!).in('role', ['owner', 'admin', 'manager', 'supervisor']),
+      isNew ? Promise.resolve({ data: null }) : supabase.from('memberships').select('*, profile:profiles!memberships_user_id_fkey(*)')
+        .eq('company_id', companyId!).eq('user_id', id).maybeSingle(),
+      isNew ? Promise.resolve({ data: [] }) : supabase.from('site_assignments').select('site_id').eq('company_id', companyId!).eq('employee_id', id),
+      isNew ? Promise.resolve({ data: [] }) : supabase.from('shifts').select('*').eq('company_id', companyId!).eq('employee_id', id)
+        .order('clock_in_at', { ascending: false }).limit(15),
     ]);
     return {
-      teams: (teams.data ?? []) as Team[], sites: (sites.data ?? []) as WorkSite[], profile: prof.data as Profile | null,
+      teams: (teams.data ?? []) as Team[], sites: (sites.data ?? []) as WorkSite[],
+      staff: (staff.data ?? []) as any[], member: member.data as Member | null,
       assigned: ((assigns.data ?? []) as { site_id: string }[]).map((a) => a.site_id), shifts: (shifts.data ?? []) as Shift[],
     };
-  }, [id]);
+  }, [id, companyId]);
 
   useEffect(() => {
-    if (!data?.profile) return;
-    const p = data.profile;
-    setForm({
-      full_name: p.full_name, username: p.username, password: '', employee_number: p.employee_number ?? '', phone: p.phone ?? '',
-      job_title: p.job_title ?? '', team_id: p.team_id, hourly_rate: String(p.hourly_rate ?? ''), schedule: p.schedule ?? {},
-      avatar_path: p.avatar_path, site_ids: data.assigned,
+    const m = data?.member;
+    if (!m) return;
+    setF({
+      full_name: m.profile.full_name, username: m.username, password: '', email: m.profile.email ?? '', phone: m.profile.phone ?? '',
+      avatar_path: m.profile.avatar_path, language: m.profile.language, employee_number: m.employee_number ?? '',
+      job_title: m.job_title ?? '', department: m.department ?? '', specialty: m.specialty ?? '', hire_date: m.hire_date,
+      employment_type: m.employment_type, hourly_rate: String(m.hourly_rate ?? ''), supervisor_id: m.supervisor_id, team_id: m.team_id,
+      schedule: m.schedule ?? {}, custom_fields: Object.entries(m.custom_fields ?? {}).map(([key, value]) => ({ key, value: String(value) })),
+      site_ids: data!.assigned, role: m.role, permissions: m.permissions ?? {},
     });
-  }, [data?.profile?.id]);
+    setNewUsername(m.username);
+  }, [data?.member?.id]);
 
-  const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => ({ ...f, [k]: v }));
-  const profile = data?.profile;
+  const set = <K extends keyof Form>(k: K, v: Form[K]) => setF((x) => ({ ...x, [k]: v }));
+  const member = data?.member;
+  const effectivePerms = useMemo(() => ({ ...defaultPermissions(f.role), ...f.permissions }), [f.role, f.permissions]);
 
   const pickPhoto = async () => {
     const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.6, allowsEditing: true, aspect: [1, 1] });
     if (r.canceled || !r.assets[0]) return;
     try {
-      const path = `${newUuid()}.jpg`;
+      const path = `${companyId}/${newUuid()}.jpg`;
       await uploadImage('avatars', path, r.assets[0].uri);
       set('avatar_path', path);
     } catch (e: any) { setErr(e.message); }
   };
 
+  const fnError = async (data: any, error: any) => data?.error ?? (error ? (await error?.context?.json?.().catch(() => null))?.error ?? error.message : null);
+  const callAdmin = async (body: Record<string, unknown>) => {
+    const { data: r, error } = await supabase.functions.invoke('admin-users', { body: { company_id: companyId, user_id: id, ...body } });
+    return { r, e: await fnError(r, error) };
+  };
+
   const validate = (): string | null => {
-    if (form.full_name.trim().length < 2) return t('employees.err_name');
-    if (isNew && !/^[a-z0-9._-]{3,40}$/.test(form.username.trim().toLowerCase())) return t('employees.err_username');
-    if (isNew && (form.password.length < 8 || !/[A-Za-z]/.test(form.password) || !/\d/.test(form.password))) return t('error.password_too_weak');
-    const rate = Number(form.hourly_rate.replace(',', '.'));
+    if (f.full_name.trim().length < 2) return t('employees.err_name');
+    if (isNew && !/^[a-z0-9._-]{3,40}$/.test(f.username.trim().toLowerCase())) return t('employees.err_username');
+    if (isNew && f.password && (f.password.length < 8 || !/[A-Za-z]/.test(f.password) || !/\d/.test(f.password))) return t('error.password_too_weak');
+    if (f.email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(f.email.trim())) return t('error.invalid_email');
+    const rate = Number(f.hourly_rate.replace(',', '.') || 0);
     if (!Number.isFinite(rate) || rate < 0) return t('employees.err_rate');
-    for (const d of DOW) {
-      const s = form.schedule[d];
-      if (s && (!TIME_RE.test(s.start) || !TIME_RE.test(s.end))) return t('employees.err_schedule');
-    }
+    for (const d of DOW) { const s = f.schedule[d]; if (s && (!TIME_RE.test(s.start) || !TIME_RE.test(s.end))) return t('employees.err_schedule'); }
     return null;
   };
+
+  const memberFields = () => ({
+    employee_number: f.employee_number.trim() || null, job_title: f.job_title.trim() || null, department: f.department.trim() || null,
+    specialty: f.specialty.trim() || null, hire_date: f.hire_date, employment_type: f.employment_type,
+    hourly_rate: Number(f.hourly_rate.replace(',', '.') || 0), supervisor_id: f.supervisor_id, team_id: f.team_id, schedule: f.schedule,
+    custom_fields: Object.fromEntries(f.custom_fields.filter((c) => c.key.trim()).map((c) => [c.key.trim(), c.value])),
+  });
 
   const save = async () => {
     setErr(null); setOk(null);
     const v = validate(); if (v) { setErr(v); return; }
-    setBusy(true);
-    const fields = {
-      full_name: form.full_name.trim(), employee_number: form.employee_number.trim() || null, phone: form.phone.trim() || null,
-      job_title: form.job_title.trim() || null, team_id: form.team_id, hourly_rate: Number(form.hourly_rate.replace(',', '.')),
-      schedule: form.schedule, avatar_path: form.avatar_path,
-    };
+    setBusy('save');
     try {
       if (isNew) {
-        const { data: r, error } = await supabase.functions.invoke('admin-users', {
-          body: { action: 'create', username: form.username.trim().toLowerCase(), password: form.password, ...fields, site_ids: form.site_ids },
+        const { r, e } = await callAdmin({
+          action: 'create', username: f.username.trim().toLowerCase(), password: f.password || undefined, full_name: f.full_name.trim(),
+          email: f.email.trim() || undefined, phone: f.phone.trim() || null, avatar_path: f.avatar_path, language: f.language,
+          role: canRoles ? f.role : 'employee', permissions: canRoles ? f.permissions : {}, site_ids: f.site_ids, ...memberFields(),
         });
-        if (error || r?.error) throw new Error(r?.error ?? (await (error as any)?.context?.json?.())?.error ?? error?.message);
-        router.replace(`/employee/${r.id}`);
+        if (e) throw new Error(e);
+        setAccess(r.access);
+        if (r.linked_existing_user) setOk(t('employees.linked_existing'));
+        router.replace(r.access?.temporary_password ? '/access' : `/employee/${r.user_id}`);
         return;
       }
-      const { error } = await supabase.from('profiles').update(fields).eq('id', id);
-      if (error) throw error;
-      const before = new Set(data?.assigned ?? []);
-      const after = new Set(form.site_ids);
-      const add = [...after].filter((s) => !before.has(s)).map((site_id) => ({ site_id, employee_id: id }));
+      const [{ error: pErr }, { error: mErr }] = await Promise.all([
+        supabase.from('profiles').update({ full_name: f.full_name.trim(), phone: f.phone.trim() || null, avatar_path: f.avatar_path }).eq('id', id),
+        supabase.from('memberships').update(memberFields()).eq('id', member!.id),
+      ]);
+      if (pErr || mErr) throw pErr ?? mErr;
+      if (canRoles && member && member.role !== 'owner' && (f.role !== member.role || JSON.stringify(f.permissions) !== JSON.stringify(member.permissions))) {
+        const { data: rr, error } = await supabase.rpc('set_member_role', { p_membership: member.id, p_role: f.role, p_permissions: f.permissions });
+        if (error || !rr?.ok) throw new Error(error?.message ?? rr?.error);
+      }
+      const before = new Set(data?.assigned ?? []), after = new Set(f.site_ids);
+      const add = [...after].filter((s) => !before.has(s)).map((site_id) => ({ site_id, employee_id: id, company_id: companyId }));
       const del = [...before].filter((s) => !after.has(s));
-      if (add.length) { const { error: e } = await supabase.from('site_assignments').insert(add); if (e) throw e; }
-      if (del.length) { const { error: e } = await supabase.from('site_assignments').delete().eq('employee_id', id).in('site_id', del); if (e) throw e; }
-      setOk(t('common.saved'));
-      reload();
-    } catch (e: any) {
-      setErr(errorText(t, e.message));
-    } finally { setBusy(false); }
+      if (add.length) { const { error } = await supabase.from('site_assignments').insert(add); if (error) throw error; }
+      if (del.length) { const { error } = await supabase.from('site_assignments').delete().eq('employee_id', id).in('site_id', del); if (error) throw error; }
+      setOk(t('common.saved')); reload();
+    } catch (e: any) { setErr(errorText(t, e.message)); }
+    finally { setBusy(null); }
   };
 
-  const callAdmin = async (body: Record<string, unknown>, okMsg: string) => {
-    setErr(null); setOk(null);
-    const { data: r, error } = await supabase.functions.invoke('admin-users', { body: { ...body, user_id: id } });
-    if (error || r?.error) setErr(errorText(t, r?.error ?? (await (error as any)?.context?.json?.().catch(() => null))?.error ?? error?.message));
-    else { setOk(okMsg); reload(); }
+  const action = async (key: string, body: Record<string, unknown>, success: string, confirm?: { title: string; message: string; destructive?: boolean }) => {
+    if (confirm && !(await confirmAsk({ ...confirm, confirmText: t('common.confirm'), cancelText: t('common.cancel') }))) return;
+    setErr(null); setOk(null); setBusy(key);
+    const { r, e } = await callAdmin(body);
+    setBusy(null);
+    if (e) { setErr(errorText(t, e)); return; }
+    if (r?.access) { setAccess(r.access); router.push('/access'); return; }
+    setOk(success); reload();
   };
 
   const addTeam = async () => {
     if (!newTeam.trim()) return;
-    const { data: tm, error } = await supabase.from('teams').insert({ name: newTeam.trim() }).select().single();
-    if (error) setErr(error.message); else { set('team_id', tm.id); setNewTeam(''); reload(); }
+    const { data: tm, error } = await supabase.from('teams').insert({ company_id: companyId, name: newTeam.trim() }).select().single();
+    if (error) setErr(errorText(t, error.message)); else { set('team_id', tm.id); setNewTeam(''); reload(); }
   };
+
+  const section = (title: string, children: React.ReactNode) => (
+    <View style={{ gap: spacing(3), paddingVertical: spacing(4), borderTopWidth: 1, borderColor: theme.border }}>
+      <Text style={{ fontSize: 15, fontWeight: '700', color: theme.text }}>{title}</Text>
+      {children}
+    </View>
+  );
 
   return (
     <Screen edges={['bottom']}>
-      <Stack.Screen options={{ title: isNew ? t('employees.new') : form.full_name || t('employees.title') }} />
-      <Card style={{ alignItems: 'center', gap: 8 }}>
-        <Pressable onPress={pickPhoto}><Avatar path={form.avatar_path} name={form.full_name || '?'} size={92} /></Pressable>
-        <Text style={{ color: theme.primary, fontWeight: '700' }} onPress={pickPhoto}>{t('employees.photo')}</Text>
-      </Card>
-
-      <Card style={{ gap: spacing(3) }}>
-        <Field label={t('employees.full_name')} value={form.full_name} onChangeText={(v) => set('full_name', v)} />
-        <Row gap={2}>
-          <Field style={{ flex: 1 }} label={t('employees.number')} value={form.employee_number} onChangeText={(v) => set('employee_number', v)} />
-          <Field style={{ flex: 1 }} label={t('employees.rate')} value={form.hourly_rate} onChangeText={(v) => set('hourly_rate', v)} keyboardType="decimal-pad" placeholder="25.00" />
+      <Stack.Screen options={{ title: isNew ? t('employees.new') : f.full_name || t('employees.title') }} />
+      <View style={{ maxWidth: 760, width: '100%', alignSelf: 'center' }}>
+        <Row gap={4} style={{ paddingVertical: spacing(2) }}>
+          <Pressable onPress={canManage ? pickPhoto : undefined}><Avatar path={f.avatar_path} name={f.full_name || '?'} size={72} /></Pressable>
+          <View style={{ flex: 1, gap: 4 }}>
+            <Text style={{ fontSize: 22, fontWeight: '800', color: theme.text }}>{f.full_name || t('employees.new')}</Text>
+            {!isNew && member ? <Body muted>{t(`role.${member.role}`)} · {member.username} · {t(`member_status.${member.status}`)}</Body> : null}
+            {canManage && <Text style={{ color: theme.primaryText, fontWeight: '700' }} onPress={pickPhoto}>{t('employees.photo')}</Text>}
+          </View>
         </Row>
-        <Field label={t('employees.phone')} value={form.phone} onChangeText={(v) => set('phone', v)} keyboardType="phone-pad" />
-        <Field label={t('employees.job_title')} value={form.job_title} onChangeText={(v) => set('job_title', v)} />
-        <Label>{t('employees.team')}</Label>
-        <Row gap={2} style={{ flexWrap: 'wrap' }}>
-          <Chip label={t('common.none')} selected={!form.team_id} onPress={() => set('team_id', null)} />
-          {data?.teams.map((tm) => <Chip key={tm.id} label={tm.name} selected={form.team_id === tm.id} onPress={() => set('team_id', tm.id)} />)}
-        </Row>
-        <Row gap={2}>
-          <Field style={{ flex: 1 }} placeholder={t('employees.new_team')} value={newTeam} onChangeText={setNewTeam} />
-          <Button title="+" variant="secondary" onPress={addTeam} />
-        </Row>
-      </Card>
 
-      <Card style={{ gap: spacing(3) }}>
-        <Label>{t('employees.access')}</Label>
-        {isNew ? (
-          <>
-            <Field label={t('auth.username')} value={form.username} onChangeText={(v) => set('username', v.toLowerCase())} autoCapitalize="none" autoCorrect={false} placeholder="john.smith" />
-            <Field label={t('employees.initial_password')} value={form.password} onChangeText={(v) => set('password', v)} autoCapitalize="none" />
-            <Body muted style={{ fontSize: 12 }}>{t('employees.password_rule')}</Body>
-          </>
-        ) : (
-          <ListItem icon="person-outline" title={t('auth.username')} subtitle={profile?.username} />
-        )}
-      </Card>
+        {section(t('employees.identity'), <>
+          <Field label={t('employees.full_name')} value={f.full_name} onChangeText={(v) => set('full_name', v)} editable={canManage} />
+          <Row gap={2}>
+            <Field style={{ flex: 1 }} label={t('employees.number')} value={f.employee_number} onChangeText={(v) => set('employee_number', v)} editable={canManage} />
+            <Field style={{ flex: 1 }} label={t('employees.phone')} value={f.phone} onChangeText={(v) => set('phone', v)} keyboardType="phone-pad" editable={canManage} />
+          </Row>
+          {isNew && <Field label={t('employees.email_optional')} value={f.email} onChangeText={(v) => set('email', v)} autoCapitalize="none" keyboardType="email-address" />}
+          {isNew && <>
+            <Label>{t('employees.language')}</Label>
+            <Row gap={2}>{LANGS.map((l) => <Chip key={l.code} label={l.label} selected={f.language === l.code} onPress={() => set('language', l.code)} />)}</Row>
+          </>}
+        </>)}
 
-      <Card style={{ gap: spacing(2) }}>
-        <Label>{t('employees.schedule')}</Label>
-        {DOW.map((d) => {
-          const s = form.schedule[d];
-          return (
-            <Row key={d} gap={2}>
-              <View style={{ width: 92 }}>
-                <Toggle label={t(`dow.${d}`)} value={!!s} onChange={(on) => set('schedule', { ...form.schedule, [d]: on ? { start: '07:00', end: '16:00' } : null })} />
-              </View>
-              {s ? (
-                <>
-                  <Field style={{ flex: 1 }} value={s.start} onChangeText={(v) => set('schedule', { ...form.schedule, [d]: { ...s, start: v } })} placeholder="07:00" maxLength={5} />
-                  <Body muted>–</Body>
-                  <Field style={{ flex: 1 }} value={s.end} onChangeText={(v) => set('schedule', { ...form.schedule, [d]: { ...s, end: v } })} placeholder="16:00" maxLength={5} />
-                </>
-              ) : <Body muted style={{ flex: 1 }}>{t('employees.day_off')}</Body>}
-            </Row>
-          );
-        })}
-      </Card>
-
-      <Card style={{ gap: spacing(2) }}>
-        <Label>{t('employees.sites')}</Label>
-        {!data?.sites.length && <Body muted>{t('sites.empty')}</Body>}
-        <Row gap={2} style={{ flexWrap: 'wrap' }}>
-          {data?.sites.map((s) => {
-            const on = form.site_ids.includes(s.id);
-            return <Chip key={s.id} label={s.name} selected={on}
-              onPress={() => set('site_ids', on ? form.site_ids.filter((x) => x !== s.id) : [...form.site_ids, s.id])} />;
-          })}
-        </Row>
-      </Card>
-
-      {err ? <Banner tone="danger" text={err} /> : null}
-      {ok ? <Banner tone="success" text={ok} /> : null}
-      <Button title={isNew ? t('employees.create') : t('common.save')} icon="checkmark" big loading={busy} onPress={save} />
-
-      {!isNew && profile && (
-        <>
-          <Card style={{ gap: spacing(2) }}>
-            <Label>{t('employees.account')}</Label>
+        {section(t('employees.job'), <>
+          <Row gap={2}>
+            <Field style={{ flex: 1 }} label={t('employees.job_title')} value={f.job_title} onChangeText={(v) => set('job_title', v)} editable={canManage} />
+            <Field style={{ flex: 1 }} label={t('employees.department')} value={f.department} onChangeText={(v) => set('department', v)} editable={canManage} />
+          </Row>
+          <Row gap={2}>
+            <Field style={{ flex: 1 }} label={t('employees.specialty')} value={f.specialty} onChangeText={(v) => set('specialty', v)} editable={canManage} />
+            <Field style={{ flex: 1 }} label={t('employees.rate')} value={f.hourly_rate} onChangeText={(v) => set('hourly_rate', v)} keyboardType="decimal-pad" placeholder="25.00" editable={canManage && can('payroll.view')} />
+          </Row>
+          <Toggle label={t('employees.has_hire_date')} value={!!f.hire_date} onChange={(on) => set('hire_date', on ? localDate(new Date(), tz) : null)} />
+          {f.hire_date && <DateTimeField mode="date" label={t('employees.hire_date')} value={new Date(f.hire_date + 'T12:00:00')} onChange={(d) => set('hire_date', localDate(d, tz))} />}
+          <Label>{t('employees.employment_type')}</Label>
+          <Row gap={2} style={{ flexWrap: 'wrap' }}>
+            {EMPLOYMENT.map((e) => <Chip key={e} label={t(`employment.${e}`)} selected={f.employment_type === e} onPress={() => canManage && set('employment_type', e)} />)}
+          </Row>
+          <Label>{t('employees.team')}</Label>
+          <Row gap={2} style={{ flexWrap: 'wrap' }}>
+            <Chip label={t('common.none')} selected={!f.team_id} onPress={() => canManage && set('team_id', null)} />
+            {data?.teams.map((tm) => <Chip key={tm.id} label={tm.name} selected={f.team_id === tm.id} onPress={() => canManage && set('team_id', tm.id)} />)}
+          </Row>
+          {canManage && (
             <Row gap={2}>
-              <Body style={{ flex: 1 }}>{t('employees.status')}</Body>
-              <Body bold style={{ color: profile.blocked ? theme.danger : profile.active ? theme.success : theme.neutral }}>
-                {profile.blocked ? t('employees.blocked') : profile.active ? t('employees.active_one') : t('employees.inactive_one')}
-              </Body>
+              <Field style={{ flex: 1 }} placeholder={t('employees.new_team')} value={newTeam} onChangeText={setNewTeam} />
+              <Button title="+" variant="secondary" onPress={addTeam} />
             </Row>
-            <Button title={t('employees.reset_password')} icon="key-outline" variant="secondary" onPress={() => setPwOpen(true)} />
-            <Button title={profile.blocked ? t('employees.unblock') : t('employees.block')} icon="lock-closed-outline" variant={profile.blocked ? 'secondary' : 'warning'}
-              onPress={async () => {
-                if (await confirmAsk({ title: profile.blocked ? t('employees.unblock') : t('employees.block'), message: t('employees.confirm_generic'), confirmText: t('common.confirm'), cancelText: t('common.cancel') }))
-                  callAdmin({ action: 'set_blocked', blocked: !profile.blocked }, t('common.saved'));
-              }} />
-            <Button title={profile.active ? t('employees.deactivate') : t('employees.activate')} icon="power-outline" variant={profile.active ? 'danger' : 'success'}
-              onPress={async () => {
-                if (await confirmAsk({ title: profile.active ? t('employees.deactivate') : t('employees.activate'), message: t('employees.deactivate_hint'), confirmText: t('common.confirm'), cancelText: t('common.cancel'), destructive: profile.active }))
-                  callAdmin({ action: 'set_active', active: !profile.active }, t('common.saved'));
-              }} />
-          </Card>
-
-          <Card>
-            <Label>{t('employees.history')}</Label>
-            {!data?.shifts.length && <Body muted>{t('history.empty')}</Body>}
-            {data?.shifts.map((s) => (
-              <ListItem key={s.id} icon={s.status === 'closed' ? 'checkmark-circle-outline' : 'radio-button-on'}
-                title={formatDate(s.clock_in_at, lang, tz, true)}
-                subtitle={`${formatTime(s.clock_in_at, lang, tz)} – ${s.clock_out_at ? formatTime(s.clock_out_at, lang, tz) : t('history.open')}${s.has_pending ? ' · ' + t('badge.pending') : ''}`}
-                onPress={() => router.push(`/shift/${s.id}`)} />
+          )}
+          <Label>{t('employees.supervisor')}</Label>
+          <Row gap={2} style={{ flexWrap: 'wrap' }}>
+            <Chip label={t('common.none')} selected={!f.supervisor_id} onPress={() => canManage && set('supervisor_id', null)} />
+            {data?.staff.filter((s) => s.user_id !== id).map((s) => (
+              <Chip key={s.user_id} label={s.profile?.full_name ?? '—'} selected={f.supervisor_id === s.user_id} onPress={() => canManage && set('supervisor_id', s.user_id)} />
             ))}
-          </Card>
-        </>
-      )}
+          </Row>
+        </>)}
 
-      <ResetPassword visible={pwOpen} onClose={() => setPwOpen(false)} onSubmit={async (pw) => {
-        setPwOpen(false);
-        await callAdmin({ action: 'reset_password', password: pw }, t('employees.password_reset_ok'));
-      }} />
+        {isNew && section(t('employees.access'), <>
+          <Field label={t('auth.username')} value={f.username} onChangeText={(v) => set('username', v.toLowerCase())} autoCapitalize="none" autoCorrect={false} placeholder="john.smith" />
+          <Field label={t('employees.initial_password_optional')} value={f.password} onChangeText={(v) => set('password', v)} autoCapitalize="none" />
+          <Body muted style={{ fontSize: 12 }}>{t('employees.password_auto')}</Body>
+        </>)}
+
+        {section(t('employees.schedule'), <>
+          {DOW.map((d) => {
+            const s = f.schedule[d];
+            return (
+              <Row key={d} gap={2}>
+                <View style={{ width: 96 }}>
+                  <Toggle label={t(`dow.${d}`)} value={!!s} onChange={(on) => canManage && set('schedule', { ...f.schedule, [d]: on ? { start: '07:00', end: '16:00' } : null })} />
+                </View>
+                {s ? (
+                  <>
+                    <Field style={{ flex: 1 }} value={s.start} onChangeText={(v) => set('schedule', { ...f.schedule, [d]: { ...s, start: v } })} placeholder="07:00" maxLength={5} editable={canManage} />
+                    <Body muted>–</Body>
+                    <Field style={{ flex: 1 }} value={s.end} onChangeText={(v) => set('schedule', { ...f.schedule, [d]: { ...s, end: v } })} placeholder="16:00" maxLength={5} editable={canManage} />
+                  </>
+                ) : <Body muted style={{ flex: 1 }}>{t('employees.day_off')}</Body>}
+              </Row>
+            );
+          })}
+        </>)}
+
+        {section(t('employees.sites'), <>
+          {!data?.sites.length && <Body muted>{t('sites.empty')}</Body>}
+          <Row gap={2} style={{ flexWrap: 'wrap' }}>
+            {data?.sites.map((s) => {
+              const on = f.site_ids.includes(s.id);
+              return <Chip key={s.id} label={s.name} selected={on} onPress={() => canManage && set('site_ids', on ? f.site_ids.filter((x) => x !== s.id) : [...f.site_ids, s.id])} />;
+            })}
+          </Row>
+        </>)}
+
+        {section(t('employees.custom_fields'), <>
+          <Body muted style={{ fontSize: 12 }}>{t('employees.custom_fields_hint')}</Body>
+          {f.custom_fields.map((c, i) => (
+            <Row key={i} gap={2}>
+              <Field style={{ flex: 1 }} placeholder={t('employees.field_name')} value={c.key} editable={canManage}
+                onChangeText={(v) => set('custom_fields', f.custom_fields.map((x, j) => (j === i ? { ...x, key: v } : x)))} />
+              <Field style={{ flex: 1 }} placeholder={t('employees.field_value')} value={c.value} editable={canManage}
+                onChangeText={(v) => set('custom_fields', f.custom_fields.map((x, j) => (j === i ? { ...x, value: v } : x)))} />
+              {canManage && <Button title="" icon="close" variant="ghost" onPress={() => set('custom_fields', f.custom_fields.filter((_, j) => j !== i))} />}
+            </Row>
+          ))}
+          {canManage && <Button title={t('employees.add_field')} icon="add" variant="secondary" onPress={() => set('custom_fields', [...f.custom_fields, { key: '', value: '' }])} />}
+        </>)}
+
+        {canRoles && (!member || member.role !== 'owner') && section(t('employees.role_permissions'), <>
+          <Segmented value={f.role} onChange={(r) => set('role', r)} options={ROLES.map((r) => ({ value: r, label: t(`role.${r}`) }))} />
+          <Body muted style={{ fontSize: 12 }}>{t(`role_hint.${f.role}`)}</Body>
+          {f.role !== 'employee' && ALL_PERMISSIONS.filter((p) => p !== 'billing.manage').map((p) => (
+            <Toggle key={p} label={t(`perm.${p}`)} value={!!effectivePerms[p]}
+              onChange={(v) => set('permissions', { ...f.permissions, [p]: v })} />
+          ))}
+        </>)}
+
+        {err ? <Banner tone="danger" text={err} /> : null}
+        {ok ? <Banner tone="success" text={ok} /> : null}
+        {canManage && <Button title={isNew ? t('employees.create') : t('common.save')} big loading={busy === 'save'} onPress={save} />}
+
+        {!isNew && member && canManage && member.user_id !== me?.user_id && section(t('employees.account'), <>
+          <ListItem icon="key-outline" title={t('access.reissue')} subtitle={t('access.reissue_hint')}
+            onPress={() => action('reissue', { action: 'reissue_access' }, '', { title: t('access.reissue'), message: t('access.reissue_confirm') })} />
+          <ListItem icon="log-out-outline" title={t('employees.revoke_sessions')} subtitle={t('employees.revoke_hint')}
+            onPress={() => action('revoke', { action: 'revoke_sessions' }, t('employees.revoked'))} />
+          {member.role !== 'owner' && (member.status === 'active' ? <>
+            <ListItem icon="pause-circle-outline" title={t('employees.suspend')} subtitle={t('employees.suspend_hint')}
+              onPress={() => action('susp', { action: 'set_status', status: 'suspended' }, t('common.saved'), { title: t('employees.suspend'), message: t('employees.suspend_hint') })} />
+            <ListItem icon="power-outline" title={t('employees.deactivate')} subtitle={t('employees.deactivate_hint')}
+              onPress={() => action('deact', { action: 'set_status', status: 'inactive' }, t('common.saved'), { title: t('employees.deactivate'), message: t('employees.deactivate_hint'), destructive: true })} />
+          </> : (
+            <ListItem icon="play-circle-outline" title={t('employees.activate')}
+              onPress={() => action('act', { action: 'set_status', status: 'active' }, t('common.saved'))} />
+          ))}
+          <Row gap={2}>
+            <Field style={{ flex: 1 }} label={t('auth.username')} value={newUsername} onChangeText={(v) => setNewUsername(v.toLowerCase())} autoCapitalize="none" />
+            <Button title={t('employees.change_username')} variant="secondary" style={{ alignSelf: 'flex-end' }} loading={busy === 'user'}
+              disabled={newUsername === member.username} onPress={() => action('user', { action: 'change_username', username: newUsername }, t('common.saved'))} />
+          </Row>
+        </>)}
+
+        {!isNew && section(t('employees.history'), <>
+          {!data?.shifts.length && <Body muted>{t('history.empty')}</Body>}
+          {data?.shifts.map((s) => (
+            <ListItem key={s.id} icon={s.status === 'closed' ? 'checkmark-circle-outline' : 'radio-button-on'}
+              title={formatDate(s.clock_in_at, lang, tz, true)}
+              subtitle={`${formatTime(s.clock_in_at, lang, tz)} – ${s.clock_out_at ? formatTime(s.clock_out_at, lang, tz) : t('history.open')}${s.has_pending ? ' · ' + t('badge.pending') : ''}`}
+              onPress={() => router.push(`/shift/${s.id}`)} />
+          ))}
+        </>)}
+      </View>
     </Screen>
-  );
-}
-
-function ResetPassword({ visible, onClose, onSubmit }: { visible: boolean; onClose: () => void; onSubmit: (pw: string) => void }) {
-  const { t } = useI18n();
-  const [pw, setPw] = useState('');
-  const suggestion = useMemo(() => 'Sw' + newUuid().replace(/-/g, '').slice(0, 6) + String(parseInt(newUuid().slice(0, 4), 16) % 90 + 10), [visible]);
-  const valid = pw.length >= 8 && /[A-Za-z]/.test(pw) && /\d/.test(pw);
-  return (
-    <Sheet visible={visible} onClose={onClose} title={t('employees.reset_password')}>
-      <Body muted>{t('employees.reset_hint')}</Body>
-      <Field label={t('auth.new_password')} value={pw} onChangeText={setPw} autoCapitalize="none" />
-      <Chip label={t('employees.use_suggestion', { pw: suggestion })} onPress={() => setPw(suggestion)} />
-      <Button title={t('common.save')} disabled={!valid} onPress={() => { onSubmit(pw); setPw(''); }} />
-    </Sheet>
   );
 }

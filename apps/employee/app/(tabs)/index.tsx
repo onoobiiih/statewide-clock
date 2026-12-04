@@ -4,7 +4,7 @@ import { useFocusEffect } from 'expo-router';
 import * as Location from 'expo-location';
 import { Ionicons } from '@expo/vector-icons';
 import {
-  Avatar, Banner, confirmAsk, Body, Button, Card, Chip, Empty, FadeIn, Label, Row, Screen, Sheet, StatusPill,
+  Avatar, Banner, confirmAsk, CompanyLogo, Signature, useAuth, Body, Button, Card, Chip, Empty, FadeIn, Label, Row, Screen, Sheet, StatusPill,
   errorText, formatClock, formatDate, formatDistance, formatMinutes, formatTime, formatUSD, haversine,
   siteAddress, spacing, statusColor, useI18n, useNow, useTheme, radius,
 } from '@statewide/shared';
@@ -19,7 +19,8 @@ export default function Home() {
   const { t, lang } = useI18n();
   const { theme } = useTheme();
   const day = useMyDay();
-  const { profile, settings, tz, effective, sites } = day;
+  const { profile, membership, settings, tz, effective, sites } = day;
+  const { company } = useAuth();
   const now = useNow(1000);
   const [selectedSite, setSelectedSite] = useState<string | null>(null);
   const [fix, setFix] = useState<Fix | null>(null);
@@ -95,7 +96,8 @@ export default function Home() {
         selfie = await takeSelfie();
         if (!selfie) { setMsg({ tone: 'warning', text: t('error.selfie_required') }); return; }
       }
-      const r = await clockAction({ uid: profile.id, type, siteId, fix: f, selfieUri: selfie });
+      if (!day.companyId) return;
+      const r = await clockAction({ uid: profile.id, companyId: day.companyId, type, siteId, fix: f, selfieUri: selfie });
       if (!r.ok) {
         setMsg({ tone: 'danger', text: errorText(t, r.error, {
           distance_m: r.distance_m != null ? formatDistance(r.distance_m) : '', radius_m: r.radius_m, site_name: r.site_name,
@@ -128,19 +130,25 @@ export default function Home() {
 
   return (
     <Screen refreshing={day.loading} onRefresh={day.reload}>
-      {/* Header */}
+      {/* Header: company identity + greeting */}
       <FadeIn>
         <Row style={{ justifyContent: 'space-between' }}>
           <Row gap={3} style={{ flex: 1 }}>
-            <Avatar path={profile.avatar_path} name={profile.full_name} size={52} ring={st === 'none' ? undefined : statusColor(theme, pillStatus)} />
-            <View style={{ flex: 1 }}>
-              <Body muted>{t('home.hello')}</Body>
-              <Text style={{ fontSize: 20, fontWeight: '800', color: theme.text }} numberOfLines={1}>{profile.full_name}</Text>
-            </View>
+            {company ? <CompanyLogo name={company.branding?.display_name || company.trade_name} branding={company.branding} size={34} /> : null}
+            <Text style={{ color: theme.textMuted, fontWeight: '700', flex: 1 }} numberOfLines={1}>{company?.branding?.display_name || company?.trade_name}</Text>
           </Row>
           <View style={{ alignItems: 'flex-end' }}>
-            <Text style={{ fontSize: 20, fontWeight: '800', color: theme.text }}>{formatTime(now, lang, tz)}</Text>
+            <Text style={{ fontSize: 18, fontWeight: '800', color: theme.text, fontVariant: ['tabular-nums'] }}>{formatTime(now, lang, tz)}</Text>
             <Body muted style={{ fontSize: 12 }}>{formatDate(now, lang, tz, true)}</Body>
+          </View>
+        </Row>
+        <Row gap={3} style={{ marginTop: spacing(4) }}>
+          <Avatar path={profile.avatar_path} name={profile.full_name} size={48} ring={st === 'none' ? undefined : statusColor(theme, pillStatus)} />
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontSize: 22, fontWeight: '800', color: theme.text, letterSpacing: -0.4 }} numberOfLines={1}>
+              {t(greetingKey(now))}, {profile.full_name.split(' ')[0]}
+            </Text>
+            <Body muted numberOfLines={1}>{[membership?.job_title, company?.code].filter(Boolean).join(' · ')}</Body>
           </View>
         </Row>
       </FadeIn>
@@ -154,10 +162,10 @@ export default function Home() {
       <FadeIn delay={60}>
         <Card style={{ alignItems: 'center', gap: spacing(2), paddingVertical: spacing(6), backgroundColor: st === 'none' ? theme.card : theme.primary, borderColor: st === 'none' ? theme.border : theme.primary }}>
           <StatusPill status={pillStatus} label={statusLabel} />
-          <Text style={{ fontSize: 52, fontWeight: '800', fontVariant: ['tabular-nums'], color: st === 'none' ? theme.text : '#fff', letterSpacing: -1 }}>
+          <Text style={{ fontSize: 52, fontWeight: '800', fontVariant: ['tabular-nums'], color: st === 'none' ? theme.text : theme.onPrimary, letterSpacing: -1 }}>
             {formatClock(elapsed)}
           </Text>
-          <Text style={{ color: st === 'none' ? theme.textMuted : '#FFE4E4', fontWeight: '600' }}>
+          <Text style={{ color: st === 'none' ? theme.textMuted : theme.onPrimary, opacity: 0.85, fontWeight: '600' }}>
             {effective.clockIn ? t('home.since', { time: formatTime(effective.clockIn, lang, tz) }) : t('home.not_started')}
           </Text>
           <Row gap={6} style={{ marginTop: spacing(2) }}>
@@ -210,17 +218,24 @@ export default function Home() {
         </Card>
       </FadeIn>
 
-      {/* Four main buttons */}
+      {/* Only the actions that make sense right now */}
       <FadeIn delay={180}>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing(3) }}>
-          <BigAction title={t('clock.in')} icon="play" color={theme.success} disabled={st !== 'none' || !focusSite} loading={busy === 'clock_in'}
-            onPress={() => act('clock_in', selectedSite)} />
-          <BigAction title={t('clock.start_break')} icon="cafe" color={theme.warning} disabled={st !== 'working'} loading={busy === 'start_break'}
-            onPress={() => act('start_break', null)} dark />
-          <BigAction title={t('clock.end_break')} icon="refresh" color="#3B82F6" disabled={st !== 'break'} loading={busy === 'end_break'}
-            onPress={() => act('end_break', null)} />
-          <BigAction title={t('clock.out')} icon="stop" color={theme.primary} disabled={st === 'none'} loading={busy === 'clock_out'}
-            onPress={confirmClockOut} />
+          {st === 'none' && (
+            <BigAction title={t('clock.in')} icon="play" color={theme.success} disabled={!focusSite} loading={busy === 'clock_in'}
+              onPress={() => act('clock_in', selectedSite)} wide />
+          )}
+          {st === 'working' && (
+            <BigAction title={t('clock.start_break')} icon="cafe" color={theme.warning} loading={busy === 'start_break'}
+              onPress={() => act('start_break', null)} dark />
+          )}
+          {st === 'break' && (
+            <BigAction title={t('clock.end_break')} icon="refresh" color="#3B82F6" loading={busy === 'end_break'}
+              onPress={() => act('end_break', null)} />
+          )}
+          {st !== 'none' && (
+            <BigAction title={t('clock.out')} icon="stop" color={theme.danger} loading={busy === 'clock_out'} onPress={confirmClockOut} />
+          )}
         </View>
       </FadeIn>
 
@@ -234,13 +249,15 @@ export default function Home() {
 
       {st !== 'none' && <Banner tone="info" icon="eye-outline" text={t(Platform.OS === 'web' ? 'home.tracking_notice_web' : 'home.tracking_notice')} />}
 
-      {day.weekPay && profile.hourly_rate > 0 && (
+      {day.weekPay && Number(membership?.hourly_rate ?? 0) > 0 && (
         <Card style={{ gap: 6 }}>
           <Label>{t('home.estimated_pay')}</Label>
           <Text style={{ fontSize: 24, fontWeight: '800', color: theme.text }}>{formatUSD(day.weekPay.gross_pay)}</Text>
-          <Body muted>{t('home.pay_breakdown', { reg: day.weekPay.regular_h.toFixed(2), ot: day.weekPay.overtime_h.toFixed(2), rate: formatUSD(profile.hourly_rate) })}</Body>
+          <Body muted>{t('home.pay_breakdown', { reg: day.weekPay.regular_h.toFixed(2), ot: day.weekPay.overtime_h.toFixed(2), rate: formatUSD(Number(membership?.hourly_rate ?? 0)) })}</Body>
         </Card>
       )}
+
+      <Signature />
 
       <Sheet visible={changeOpen} onClose={() => setChangeOpen(false)} title={t('clock.change_site')}>
         <Body muted>{t('clock.change_site_hint')}</Body>
@@ -263,20 +280,20 @@ function Metric({ label, value, light }: { label: string; value: string; light?:
   const { theme } = useTheme();
   return (
     <View style={{ alignItems: 'center' }}>
-      <Text style={{ fontSize: 18, fontWeight: '800', color: light ? '#fff' : theme.text }}>{value}</Text>
-      <Text style={{ fontSize: 12, color: light ? '#FFE4E4' : theme.textMuted, fontWeight: '600' }}>{label}</Text>
+      <Text style={{ fontSize: 18, fontWeight: '800', color: light ? theme.onPrimary : theme.text }}>{value}</Text>
+      <Text style={{ fontSize: 12, color: light ? theme.onPrimary : theme.textMuted, opacity: light ? 0.85 : 1, fontWeight: '600' }}>{label}</Text>
     </View>
   );
 }
 
-function BigAction({ title, icon, color, disabled, loading, onPress, dark }: {
-  title: string; icon: any; color: string; disabled?: boolean; loading?: boolean; onPress: () => void; dark?: boolean;
+function BigAction({ title, icon, color, disabled, loading, onPress, dark, wide }: {
+  title: string; icon: any; color: string; disabled?: boolean; loading?: boolean; onPress: () => void; dark?: boolean; wide?: boolean;
 }) {
   const { theme } = useTheme();
   const fg = dark ? '#1F1600' : '#fff';
   return (
     <Pressable disabled={disabled || loading} onPress={onPress} style={({ pressed }) => ({
-      flexBasis: '47%', flexGrow: 1, height: 104, borderRadius: radius.lg, alignItems: 'center', justifyContent: 'center', gap: 6,
+      flexBasis: wide ? '100%' : '47%', flexGrow: 1, height: wide ? 120 : 104, borderRadius: radius.lg, alignItems: 'center', justifyContent: 'center', gap: 6,
       backgroundColor: disabled ? theme.cardAlt : color, opacity: pressed ? 0.85 : 1, transform: [{ scale: pressed ? 0.97 : 1 }],
     })}>
       <Ionicons name={loading ? 'hourglass' : icon} size={30} color={disabled ? theme.neutral : fg} />
@@ -305,4 +322,9 @@ function openMaps(s: WorkSite) {
   const q = `${s.latitude},${s.longitude}`;
   const url = Platform.OS === 'ios' ? `http://maps.apple.com/?daddr=${q}` : `https://www.google.com/maps/dir/?api=1&destination=${q}`;
   Linking.openURL(url);
+}
+
+function greetingKey(d: Date): 'home.good_morning' | 'home.good_afternoon' | 'home.good_evening' {
+  const h = d.getHours();
+  return h < 12 ? 'home.good_morning' : h < 18 ? 'home.good_afternoon' : 'home.good_evening';
 }
