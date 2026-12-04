@@ -1,37 +1,39 @@
-// StateWide Clock — admin-only account management (the only way accounts are created).
+// ONOOBI Timesheet — company-scoped account management. The ONLY way employee accounts are created.
+// Every action requires company_id and the caller's "employees.manage" permission IN THAT company.
 // Deploy: supabase functions deploy admin-users
-// Requires the default secrets SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY (set automatically).
 import { createClient } from "npm:@supabase/supabase-js@2";
 
-const LOGIN_DOMAIN = Deno.env.get("EMPLOYEE_LOGIN_DOMAIN") ?? "employees.statewideclock.app";
+const LOGIN_DOMAIN = Deno.env.get("EMPLOYEE_LOGIN_DOMAIN") ?? "employees.onoobi.app";
+const EMPLOYEE_APP_URL = Deno.env.get("EMPLOYEE_APP_URL") ?? "https://onoobi-timesheet.onrender.com";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
-
-function json(body: unknown, status = 200) {
-  return new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
-}
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
 const USERNAME_RE = /^[a-z0-9._-]{3,40}$/;
+const ROLES = ["owner", "admin", "manager", "supervisor", "employee"] as const;
+const STAFF_ROLES = ["admin", "manager", "supervisor"];
 
+function strongPassword() {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
+  const bytes = crypto.getRandomValues(new Uint8Array(10));
+  const core = Array.from(bytes, (b) => chars[b % chars.length]).join("");
+  return core.slice(0, 4) + "-" + core.slice(4, 8) + (bytes[8] % 10) + (bytes[9] % 10);
+}
 function validatePassword(pw: unknown): string | null {
   if (typeof pw !== "string" || pw.length < 8) return "password_too_short";
   if (!/[A-Za-z]/.test(pw) || !/[0-9]/.test(pw)) return "password_too_weak";
   return null;
 }
+const syntheticEmail = (username: string, code: string) => `${username}@${code.toLowerCase()}.${LOGIN_DOMAIN}`;
 
-const PROFILE_FIELDS = [
-  "full_name", "employee_number", "phone", "job_title", "team_id", "hourly_rate",
-  "schedule", "avatar_path", "language",
-] as const;
-
-function pickProfile(input: Record<string, unknown>) {
-  const out: Record<string, unknown> = {};
-  for (const k of PROFILE_FIELDS) if (k in input) out[k] = input[k];
-  return out;
-}
+const MEMBER_FIELDS = ["employee_number", "job_title", "department", "specialty", "hire_date", "employment_type",
+  "hourly_rate", "supervisor_id", "team_id", "schedule", "custom_fields"] as const;
+const pick = (src: Record<string, unknown>, keys: readonly string[]) =>
+  Object.fromEntries(keys.filter((k) => k in src).map((k) => [k, src[k] === "" ? null : src[k]]));
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -41,99 +43,176 @@ Deno.serve(async (req) => {
   const anon = Deno.env.get("SUPABASE_ANON_KEY")!;
   const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 
-  // 1) Identify the caller from their JWT and require an active admin
-  const authHeader = req.headers.get("Authorization") ?? "";
-  const asCaller = createClient(url, anon, { global: { headers: { Authorization: authHeader } } });
-  const { data: userData, error: userErr } = await asCaller.auth.getUser();
-  if (userErr || !userData.user) return json({ error: "not_authenticated" }, 401);
-  const { data: isAdmin } = await asCaller.rpc("is_admin");
-  if (!isAdmin) return json({ error: "forbidden" }, 403);
+  const asCaller = createClient(url, anon, { global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } } });
+  const { data: who, error: whoErr } = await asCaller.auth.getUser();
+  if (whoErr || !who.user) return json({ error: "not_authenticated" }, 401);
+  const callerId = who.user.id;
+
+  let b: Record<string, any>;
+  try { b = await req.json(); } catch { return json({ error: "invalid_json" }, 400); }
+  const companyId = String(b.company_id ?? "");
+  if (!/^[0-9a-f-]{36}$/.test(companyId)) return json({ error: "company_required" }, 400);
+
+  // Authorization is decided by the database with the caller's own identity
+  const { data: canManage } = await asCaller.rpc("can", { p_company: companyId, p_perm: "employees.manage" });
+  if (!canManage) return json({ error: "forbidden" }, 403);
+  const { data: callerRole } = await asCaller.rpc("my_role", { p_company: companyId });
 
   const admin = createClient(url, service, { auth: { persistSession: false } });
-  const callerId = userData.user.id;
+  const { data: company } = await admin.from("companies").select("id, code, trade_name, status, plan_id").eq("id", companyId).single();
+  if (!company) return json({ error: "not_found" }, 404);
 
-  let body: Record<string, any>;
-  try { body = await req.json(); } catch { return json({ error: "invalid_json" }, 400); }
-  const action = body.action as string;
+  const audit = (action: string, entityId: string, after: unknown) =>
+    admin.from("audit_log").insert({ company_id: companyId, actor_id: callerId, action, entity: "accounts", entity_id: entityId, after });
 
-  const audit = (act: string, entityId: string, after: unknown) =>
-    admin.from("audit_log").insert({ actor_id: callerId, action: act, entity: "auth.users", entity_id: entityId, after });
+  // target membership must belong to THIS company
+  async function target(userId: string) {
+    const { data } = await admin.from("memberships").select("*").eq("company_id", companyId).eq("user_id", userId).single();
+    return data as Record<string, any> | null;
+  }
+  async function activationLink(email: string) {
+    const { data, error } = await admin.auth.admin.generateLink({
+      type: "magiclink", email, options: { redirectTo: `${EMPLOYEE_APP_URL}/activate` },
+    });
+    return error ? null : data.properties?.action_link ?? null;
+  }
+  function accessPayload(username: string, email: string, password: string | null, link: string | null, full_name: string) {
+    return {
+      full_name, company_name: company!.trade_name, company_code: company!.code, username,
+      login_email: email, temporary_password: password, activation_link: link, app_url: EMPLOYEE_APP_URL,
+    };
+  }
 
   try {
-    switch (action) {
+    switch (b.action) {
       case "create": {
-        const username = String(body.username ?? "").trim().toLowerCase();
+        if (!["trial", "active"].includes(company.status)) return json({ error: "company_inactive" }, 400);
+        const username = String(b.username ?? "").trim().toLowerCase();
         if (!USERNAME_RE.test(username)) return json({ error: "invalid_username" }, 400);
-        const pwErr = validatePassword(body.password);
+        const fullName = String(b.full_name ?? "").trim();
+        if (fullName.length < 2) return json({ error: "full_name_required" }, 400);
+        const role = ROLES.includes(b.role) ? b.role : "employee";
+        if (role === "owner") return json({ error: "forbidden" }, 403);
+        if (STAFF_ROLES.includes(role) && !["owner", "admin"].includes(callerRole)) return json({ error: "forbidden" }, 403);
+        const password = b.password ? String(b.password) : strongPassword();
+        const pwErr = validatePassword(password);
         if (pwErr) return json({ error: pwErr }, 400);
-        if (!body.full_name || String(body.full_name).trim().length < 2) return json({ error: "full_name_required" }, 400);
-        const role = body.role === "admin" ? "admin" : "employee";
-        const email = body.email ? String(body.email).trim().toLowerCase() : `${username}@${LOGIN_DOMAIN}`;
 
-        const { data: exists } = await admin.from("profiles").select("id").eq("username", username).maybeSingle();
-        if (exists) return json({ error: "username_taken" }, 409);
+        // plan limits
+        if (company.plan_id) {
+          const { data: plan } = await admin.from("plans").select("max_employees, max_admins").eq("id", company.plan_id).single();
+          const { count } = await admin.from("memberships").select("id", { count: "exact", head: true }).eq("company_id", companyId);
+          if (plan?.max_employees != null && (count ?? 0) >= plan.max_employees) return json({ error: "plan_limit_employees" }, 400);
+          if (STAFF_ROLES.includes(role) && plan?.max_admins != null) {
+            const { count: admins } = await admin.from("memberships").select("id", { count: "exact", head: true })
+              .eq("company_id", companyId).in("role", ["owner", "admin", "manager", "supervisor"]);
+            if ((admins ?? 0) >= plan.max_admins) return json({ error: "plan_limit_admins" }, 400);
+          }
+        }
+        const { data: taken } = await admin.from("memberships").select("id").eq("company_id", companyId).eq("username", username).maybeSingle();
+        if (taken) return json({ error: "username_taken" }, 409);
 
-        const { data: created, error } = await admin.auth.admin.createUser({
-          email, password: body.password, email_confirm: true,
-          user_metadata: { username, full_name: body.full_name, role },
+        const realEmail = b.email ? String(b.email).trim().toLowerCase() : "";
+        const loginEmail = realEmail || syntheticEmail(username, company.code);
+        let userId: string | null = null;
+        let isNewUser = true;
+
+        // A person who already has an ONOOBI account (real e-mail) is linked instead of duplicated
+        if (realEmail) {
+          const { data: existing } = await admin.from("profiles").select("id").eq("email", realEmail).maybeSingle();
+          if (existing) { userId = existing.id; isNewUser = false; }
+        }
+        if (!userId) {
+          const { data: created, error } = await admin.auth.admin.createUser({
+            email: loginEmail, password, email_confirm: true, user_metadata: { full_name: fullName },
+          });
+          if (error || !created.user) return json({ error: error?.message ?? "create_failed" }, 400);
+          userId = created.user.id;
+          const { error: pErr } = await admin.from("profiles").insert({
+            id: userId, full_name: fullName, email: realEmail || null, phone: b.phone || null,
+            avatar_path: b.avatar_path || null, language: ["en", "pt", "es"].includes(b.language) ? b.language : "en",
+            must_change_password: true,
+          });
+          if (pErr) { await admin.auth.admin.deleteUser(userId); return json({ error: pErr.message }, 400); }
+        }
+        const { data: mem, error: mErr } = await admin.from("memberships").insert({
+          company_id: companyId, user_id: userId, role, username, created_by: callerId,
+          permissions: typeof b.permissions === "object" && b.permissions ? b.permissions : {},
+          ...pick(b, MEMBER_FIELDS),
+        }).select("id").single();
+        if (mErr) {
+          if (isNewUser) { await admin.from("profiles").delete().eq("id", userId); await admin.auth.admin.deleteUser(userId); }
+          return json({ error: mErr.message }, 400);
+        }
+        if (Array.isArray(b.site_ids) && b.site_ids.length) {
+          const { data: sites } = await admin.from("work_sites").select("id").eq("company_id", companyId).in("id", b.site_ids);
+          if (sites?.length) await admin.from("site_assignments").insert(sites.map((s: { id: string }) => ({ site_id: s.id, employee_id: userId, company_id: companyId })));
+        }
+        await audit("create_account", userId!, { username, role, linked_existing_user: !isNewUser });
+        return json({
+          ok: true, user_id: userId, membership_id: mem.id, linked_existing_user: !isNewUser,
+          access: accessPayload(username, loginEmail, isNewUser ? password : null, isNewUser ? await activationLink(loginEmail) : null, fullName),
         });
-        if (error || !created.user) return json({ error: error?.message ?? "create_failed" }, 400);
-
-        const profile = { id: created.user.id, role, username, ...pickProfile(body), must_change_password: true };
-        const { error: pErr } = await admin.from("profiles").insert(profile);
-        if (pErr) {
-          await admin.auth.admin.deleteUser(created.user.id); // roll back
-          return json({ error: pErr.message }, 400);
-        }
-        if (Array.isArray(body.site_ids) && body.site_ids.length) {
-          await admin.from("site_assignments").insert(
-            body.site_ids.map((site_id: string) => ({ site_id, employee_id: created.user!.id })));
-        }
-        await audit("create_account", created.user.id, { username, role });
-        return json({ ok: true, id: created.user.id });
       }
 
-      case "reset_password": {
-        const pwErr = validatePassword(body.password);
-        if (pwErr) return json({ error: pwErr }, 400);
-        const { error } = await admin.auth.admin.updateUserById(body.user_id, { password: body.password });
+      case "reissue_access": {
+        const m = await target(b.user_id); if (!m) return json({ error: "not_found" }, 404);
+        if (m.role === "owner" && callerRole !== "owner") return json({ error: "forbidden" }, 403);
+        const { data: u } = await admin.auth.admin.getUserById(b.user_id);
+        const password = b.password ? String(b.password) : strongPassword();
+        const pwErr = validatePassword(password); if (pwErr) return json({ error: pwErr }, 400);
+        const { error } = await admin.auth.admin.updateUserById(b.user_id, { password });
         if (error) return json({ error: error.message }, 400);
-        await admin.from("profiles").update({ must_change_password: true }).eq("id", body.user_id);
-        await audit("reset_password", body.user_id, {});
+        await admin.from("profiles").update({ must_change_password: true }).eq("id", b.user_id);
+        await admin.rpc("revoke_user_sessions", { p_user: b.user_id });
+        const { data: p } = await admin.from("profiles").select("full_name").eq("id", b.user_id).single();
+        await audit("reissue_access", b.user_id, {});
+        const email = u.user?.email ?? syntheticEmail(m.username, company.code);
+        return json({ ok: true, access: accessPayload(m.username, email, password, await activationLink(email), p?.full_name ?? "") });
+      }
+
+      case "set_status": {
+        const m = await target(b.user_id); if (!m) return json({ error: "not_found" }, 404);
+        if (b.user_id === callerId) return json({ error: "cannot_block_self" }, 400);
+        if (m.role === "owner") return json({ error: "forbidden" }, 403);
+        const status = ["active", "suspended", "inactive"].includes(b.status) ? b.status : null;
+        if (!status) return json({ error: "invalid_status" }, 400);
+        await admin.from("memberships").update({ status }).eq("id", m.id);
+        if (status !== "active") await admin.rpc("revoke_user_sessions", { p_user: b.user_id });
+        await audit("set_status", b.user_id, { status });
         return json({ ok: true });
       }
 
-      case "set_blocked": {
-        if (body.user_id === callerId) return json({ error: "cannot_block_self" }, 400);
-        const blocked = !!body.blocked;
-        // ban at the auth level too, so existing refresh tokens stop working
-        const { error } = await admin.auth.admin.updateUserById(body.user_id, { ban_duration: blocked ? "876000h" : "none" });
-        if (error) return json({ error: error.message }, 400);
-        await admin.from("profiles").update({ blocked }).eq("id", body.user_id);
-        await audit(blocked ? "block_account" : "unblock_account", body.user_id, { blocked });
-        return json({ ok: true });
-      }
-
-      case "set_active": {
-        if (body.user_id === callerId) return json({ error: "cannot_deactivate_self" }, 400);
-        const active = !!body.active;
-        const { error } = await admin.auth.admin.updateUserById(body.user_id, { ban_duration: active ? "none" : "876000h" });
-        if (error) return json({ error: error.message }, 400);
-        await admin.from("profiles").update({ active }).eq("id", body.user_id);
-        await audit(active ? "activate_account" : "deactivate_account", body.user_id, { active });
-        return json({ ok: true });
+      case "revoke_sessions": {
+        const m = await target(b.user_id); if (!m) return json({ error: "not_found" }, 404);
+        const { data: n } = await admin.rpc("revoke_user_sessions", { p_user: b.user_id });
+        await audit("revoke_sessions", b.user_id, { sessions: n });
+        return json({ ok: true, sessions: n });
       }
 
       case "change_username": {
-        const username = String(body.username ?? "").trim().toLowerCase();
+        const m = await target(b.user_id); if (!m) return json({ error: "not_found" }, 404);
+        const username = String(b.username ?? "").trim().toLowerCase();
         if (!USERNAME_RE.test(username)) return json({ error: "invalid_username" }, 400);
-        const { data: prof } = await admin.from("profiles").select("role").eq("id", body.user_id).single();
-        const { error } = await admin.auth.admin.updateUserById(body.user_id,
-          prof?.role === "employee" ? { email: `${username}@${LOGIN_DOMAIN}`, email_confirm: true } : {});
-        if (error) return json({ error: error.message }, 400);
-        const { error: e2 } = await admin.from("profiles").update({ username }).eq("id", body.user_id);
-        if (e2) return json({ error: e2.message }, 400);
-        await audit("change_username", body.user_id, { username });
+        const { data: u } = await admin.auth.admin.getUserById(b.user_id);
+        if (u.user?.email?.endsWith(`.${LOGIN_DOMAIN}`)) {
+          const { error } = await admin.auth.admin.updateUserById(b.user_id, { email: syntheticEmail(username, company.code), email_confirm: true });
+          if (error) return json({ error: error.message }, 400);
+        }
+        const { error } = await admin.from("memberships").update({ username }).eq("id", m.id);
+        if (error) return json({ error: error.message.includes("duplicate") ? "username_taken" : error.message }, 400);
+        await audit("change_username", b.user_id, { username });
+        return json({ ok: true });
+      }
+
+      case "transfer_team": {
+        const m = await target(b.user_id); if (!m) return json({ error: "not_found" }, 404);
+        if (b.team_id) {
+          const { data: t } = await admin.from("teams").select("id").eq("id", b.team_id).eq("company_id", companyId).maybeSingle();
+          if (!t) return json({ error: "not_found" }, 404);
+        }
+        await admin.from("memberships").update({ team_id: b.team_id || null }).eq("id", m.id);
+        await audit("transfer_team", b.user_id, { team_id: b.team_id || null });
         return json({ ok: true });
       }
 
