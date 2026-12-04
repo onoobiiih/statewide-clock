@@ -1,0 +1,5 @@
+{
+  "buildCommand": "cd ../.. && npm install && npm --workspace apps/admin run build:web",
+  "outputDirectory": "dist",
+  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
+}

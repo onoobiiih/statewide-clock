@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 80">
+  <g transform="translate(4,8)">
+    <path d="M32 2C19.3 2 9 12.3 9 25c0 16.2 19.6 34.6 21.1 36a2.8 2.8 0 0 0 3.8 0C35.4 59.6 55 41.2 55 25 55 12.3 44.7 2 32 2z" fill="#D7262E"/>
+    <circle cx="32" cy="25" r="15" fill="#FFFFFF"/>
+    <g stroke="#D7262E" stroke-linecap="round"><line x1="32" y1="25" x2="32" y2="15.5" stroke-width="3"/><line x1="32" y1="25" x2="39" y2="29" stroke-width="3"/></g>
+    <circle cx="32" cy="25" r="2.4" fill="#D7262E"/>
+  </g>
+  <text x="76" y="50" font-family="Helvetica, Arial, sans-serif" font-size="38" font-weight="800" fill="#16181D" letter-spacing="-1">StateWide <tspan fill="#D7262E">Clock</tspan></text>
+</svg>

@@ -1,0 +1,9 @@
+{
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "strict": true,
+    "paths": { "@statewide/shared": ["../../packages/shared/src"] }
+  },
+  "include": ["**/*.ts", "**/*.tsx", "../../packages/shared/src/**/*"],
+  "exclude": ["../../packages/shared/src/**/*.test.ts", "node_modules"]
+}

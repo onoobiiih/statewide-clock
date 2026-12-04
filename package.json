@@ -1,0 +1,17 @@
+{
+  "name": "statewide-clock",
+  "private": true,
+  "version": "1.0.0",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "admin": "npm --workspace apps/admin run start",
+    "employee": "npm --workspace apps/employee run start",
+    "test": "npx tsx packages/shared/src/payroll.test.ts && npx tsx packages/shared/src/format.test.ts",
+    "admin:web": "npm --workspace apps/admin run web",
+    "employee:web": "npm --workspace apps/employee run web",
+    "build:web": "npm --workspace apps/admin run build:web && npm --workspace apps/employee run build:web"
+  }
+}

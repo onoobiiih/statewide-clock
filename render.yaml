@@ -1,0 +1,46 @@
+# Render Blueprint: two static sites built from this repository.
+# Render dashboard → New → Blueprint → choose the repo. Fill the env vars when asked.
+services:
+  - type: web
+    name: statewide-clock-admin
+    runtime: static
+    buildCommand: npm install && npm --workspace apps/admin run build:web
+    staticPublishPath: apps/admin/dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    headers:
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
+    envVars:
+      - key: EXPO_PUBLIC_SUPABASE_URL
+        sync: false
+      - key: EXPO_PUBLIC_SUPABASE_ANON_KEY
+        sync: false
+      - key: EXPO_PUBLIC_GOOGLE_MAPS_API_KEY
+        sync: false
+      - key: EXPO_PUBLIC_GOOGLE_MAPS_MAP_ID
+        sync: false
+  - type: web
+    name: statewide-clock-employee
+    runtime: static
+    buildCommand: npm install && npm --workspace apps/employee run build:web
+    staticPublishPath: apps/employee/dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    headers:
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
+      - path: /*
+        name: Permissions-Policy
+        value: geolocation=(self), camera=(self)
+    envVars:
+      - key: EXPO_PUBLIC_SUPABASE_URL
+        sync: false
+      - key: EXPO_PUBLIC_SUPABASE_ANON_KEY
+        sync: false
