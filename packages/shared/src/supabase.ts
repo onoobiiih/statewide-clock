@@ -9,7 +9,7 @@ export { secureStorage };
 const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
 const anonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
 if (!url || !anonKey) {
-  console.warn('ONOOBI Timesheet: set EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY in .env');
+  console.warn('ONUBI Timesheet: set EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY in .env');
 }
 
 export const supabase = createClient(url ?? 'http://localhost', anonKey ?? 'missing', {

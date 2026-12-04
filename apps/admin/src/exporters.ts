@@ -9,7 +9,7 @@ import { ReportMeta, csvText, dailyRows, employeeRows, fileName, reportHtml, sit
 export type { ReportMeta };
 
 async function share(uri: string, mimeType: string, UTI?: string) {
-  if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(uri, { mimeType, UTI, dialogTitle: 'ONOOBI Timesheet' });
+  if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(uri, { mimeType, UTI, dialogTitle: 'ONUBI Timesheet' });
 }
 
 export function buildWorkbook(r: PayrollResult, m: ReportMeta) {

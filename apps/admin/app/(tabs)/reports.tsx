@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
 import {
   Banner, Body, Button, Card, Chip, DateTimeField, Empty, Label, ListItem, Row, Screen, Segmented,
-  addDays, brandingUrl, ONOOBI, useAuth, Title, computePayroll, formatDateTime, formatHours, formatUSD, localDate, startOfMonth, supabase,
+  addDays, brandingUrl, ONUBI, useAuth, Title, computePayroll, formatDateTime, formatHours, formatUSD, localDate, startOfMonth, supabase,
   useCompanySettings, useI18n, useLoader, useTheme, weekStart, spacing,
 } from '@statewide/shared';
 import type { DailyHoursRow, WorkSite } from '@statewide/shared';
@@ -79,7 +79,7 @@ export default function Reports() {
   const meta = (): ReportMeta => ({
     company: company?.branding?.display_name || company?.trade_name || '', companyCode: company?.code,
     companyDetails: [company?.address, company?.city, company?.state, company?.phone].filter(Boolean).join(', '),
-    brandColor: theme.primary, logoUrl: brandingUrl(company?.branding?.logo_light_path || company?.branding?.logo_path), signature: ONOOBI.signature,
+    brandColor: theme.primary, logoUrl: brandingUrl(company?.branding?.logo_light_path || company?.branding?.logo_path), signature: ONUBI.signature,
     from, to, generatedAt: formatDateTime(new Date(), lang, tz), siteName,
     labels: {
       title: t('reports.title'), employee: t('reports.col_employee'), rate: t('reports.col_rate'), work: t('reports.col_work'),

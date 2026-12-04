@@ -61,7 +61,7 @@ export function toCsv(rows: Record<string, unknown>[]) {
 const h = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 const usd = (v: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(v);
 
-export const fileName = (m: ReportMeta, ext: string) => `ONOOBI-Timesheet_${m.companyCode ?? ''}_${m.from}_${m.to}.${ext}`;
+export const fileName = (m: ReportMeta, ext: string) => `ONUBI-Timesheet_${m.companyCode ?? ''}_${m.from}_${m.to}.${ext}`;
 
 export function csvText(r: PayrollResult, m: ReportMeta) {
   return '\uFEFF' + toCsv(dailyRows(r, m)) + '\n\n' + toCsv(employeeRows(r, m)) + '\n\n' + toCsv(siteRows(r, m));
@@ -108,7 +108,7 @@ export function reportHtml(r: PayrollResult, m: ReportMeta) {
     <h2>${h(L.summary_sheet)}</h2>${table(employeeRows(r, m), [L.rate, L.gross])}
     <h2>${h(L.sites_sheet)}</h2>${table(siteRows(r, m), [L.cost])}
     <h2>${h(L.daily_sheet)}</h2>${table(dailyRows(r, m), [L.gross])}
-    <footer>${h(L.footer)} · ${h(m.generatedAt)}<br/>${h(m.signature ?? 'Powered by ONOOBI Technologies')}</footer>
+    <footer>${h(L.footer)} · ${h(m.generatedAt)}<br/>${h(m.signature ?? 'Powered by ONUBI Solutions')}</footer>
   </body></html>`;
   return html;
 }

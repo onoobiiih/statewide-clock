@@ -221,7 +221,7 @@ function Preview({ name, branding }: { name: string; branding: CompanyBranding }
           <CompanyLogo name={name} branding={branding} size={20} />
           <Text style={{ fontSize: 11, color: theme.textMuted }}>{t('reports.title')}</Text>
         </Row>
-        <Text style={{ fontSize: 10, color: theme.textMuted }}>Powered by ONOOBI Technologies</Text>
+        <Text style={{ fontSize: 10, color: theme.textMuted }}>Powered by ONUBI Solutions</Text>
       </View>
     </View>
   );

@@ -4,7 +4,7 @@ const RED = '#D7262E';
 const mapsKey = process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY;
 
 const config: ExpoConfig = {
-  name: 'ONOOBI Timesheet Admin',
+  name: 'ONUBI Timesheet Admin',
   slug: 'onoobi-timesheet-admin',
   scheme: 'onoobiadmin',
   version: '1.0.0',
@@ -32,8 +32,8 @@ const config: ExpoConfig = {
     bundler: 'metro',
     output: 'single',          // single-page app: deploy dist/ to any static host
     favicon: './assets/favicon.png',
-    name: 'ONOOBI Timesheet Admin',
-    shortName: 'ONOOBI Admin',
+    name: 'ONUBI Timesheet Admin',
+    shortName: 'ONUBI Admin',
     themeColor: RED,
     backgroundColor: '#FFFFFF',
   },

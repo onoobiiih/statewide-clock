@@ -1,4 +1,4 @@
-// ONOOBI Timesheet — one-time creation of the first ONOOBI Super Admin.
+// ONUBI Timesheet — one-time creation of the first ONUBI Super Admin.
 // Works only while no platform admin exists AND with the setup code whose SHA-256 is in public.platform_setup.
 // The person types their own name, e-mail and password; the code is destroyed after use.
 // Deploy: supabase functions deploy platform-setup --no-verify-jwt

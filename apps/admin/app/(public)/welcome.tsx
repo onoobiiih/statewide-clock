@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import {
-  Button, Chip, FadeIn, LANGS, tOr, Logo, ONOOBI, OnoobiMark, Row, formatUSD, supabase, useI18n, useLoader, useTheme, spacing, radius,
+  Button, Chip, FadeIn, LANGS, tOr, Logo, ONUBI, OnoobiMark, Row, formatUSD, supabase, useI18n, useLoader, useTheme, spacing, radius,
 } from '@statewide/shared';
 import type { Plan } from '@statewide/shared';
 import { INDUSTRIES } from '../../src/industries';
@@ -51,7 +51,7 @@ export default function Welcome() {
             <Text style={{ color: theme.textMuted, fontSize: 13, fontWeight: '600' }}>{t('landing.badge')}</Text>
           </View>
           <Text style={{ fontSize: wide ? 64 : 40, lineHeight: wide ? 68 : 44, fontWeight: '800', letterSpacing: wide ? -2.2 : -1.2, color: theme.text, maxWidth: 820 }}>
-            {ONOOBI.slogan}
+            {ONUBI.slogan}
           </Text>
           <Text style={{ fontSize: wide ? 20 : 17, lineHeight: wide ? 30 : 26, color: theme.textMuted, maxWidth: 680 }}>{t('landing.subtitle')}</Text>
           <Row gap={3} style={{ flexWrap: 'wrap' }}>
@@ -107,8 +107,8 @@ export default function Welcome() {
         {/* footer */}
         <View style={[max, { paddingTop: spacing(10), marginTop: spacing(6), borderTopWidth: 1, borderColor: theme.border, gap: 8 }]}>
           <Logo size={24} />
-          <Text style={{ color: theme.textMuted }}>{t('landing.footer', { company: ONOOBI.company })}</Text>
-          <Text style={{ color: theme.textMuted, fontSize: 12 }}>{t('landing.version')} {ONOOBI.version}</Text>
+          <Text style={{ color: theme.textMuted }}>{t('landing.footer', { company: ONUBI.company })}</Text>
+          <Text style={{ color: theme.textMuted, fontSize: 12 }}>{t('landing.version')} {ONUBI.version}</Text>
           {!wide && (
             <Row gap={2}>{LANGS.map((l) => <Chip key={l.code} label={l.label} selected={lang === l.code} onPress={() => setLang(l.code)} />)}</Row>
           )}

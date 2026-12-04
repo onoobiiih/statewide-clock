@@ -1,4 +1,4 @@
-// ONOOBI Timesheet — company-scoped account management. The ONLY way employee accounts are created.
+// ONUBI Timesheet — company-scoped account management. The ONLY way employee accounts are created.
 // Every action requires company_id and the caller's "employees.manage" permission IN THAT company.
 // Deploy: supabase functions deploy admin-users
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -140,7 +140,7 @@ Deno.serve(async (req) => {
         let userId: string | null = null;
         let isNewUser = true;
 
-        // A person who already has an ONOOBI account (real e-mail) is linked instead of duplicated
+        // A person who already has an ONUBI account (real e-mail) is linked instead of duplicated
         if (realEmail) {
           const { data: existing } = await admin.from("profiles").select("id").eq("email", realEmail).maybeSingle();
           if (existing) { userId = existing.id; isNewUser = false; }

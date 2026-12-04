@@ -1,4 +1,4 @@
-// ONOOBI Timesheet — public company registration.
+// ONUBI Timesheet — public company registration.
 // Creates the owner account + company (Company ID like "SW-10482") + owner membership.
 // New companies start as "pending" (manual approval) or "trial" (automatic approval), per platform settings.
 // Deploy: supabase functions deploy register-company --no-verify-jwt

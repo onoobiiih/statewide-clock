@@ -2,7 +2,7 @@ import React from 'react';
 import { Text, View } from 'react-native';
 import { Banner, Body, Button, CompanyLogo, Label, Logo, Screen, Signature, useAuth, useI18n, useTheme, spacing, radius } from '@statewide/shared';
 
-/** Shown to the owner of a company that is waiting for ONOOBI approval. */
+/** Shown to the owner of a company that is waiting for ONUBI approval. */
 export default function PendingCompany() {
   const { t } = useI18n();
   const { theme } = useTheme();

@@ -3,7 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Pressable, Text, View } from 'react-native';
 import { Banner, Body, Button, Card, Chip, Field, Label, Row, Screen, Segmented, Toggle } from './ui';
 import { Logo, Signature } from './Logo';
-import { useTheme, spacing, ThemePref, ONOOBI } from '../theme';
+import { useTheme, spacing, ThemePref, ONUBI } from '../theme';
 export { DateTimeField } from './DateTimeField';
 import { useI18n, LANGS, errorText } from '../i18n';
 import { useAuth, LAST_CODE } from '../auth';
@@ -44,7 +44,7 @@ export function LoginScreen({ subtitle, askCompanyCode = true, onForgot, footer 
         </Row>
         <View style={{ gap: 6 }}>
           <Text style={{ fontSize: 28, fontWeight: '800', color: theme.text, letterSpacing: -0.6 }}>{t('auth.welcome')}</Text>
-          <Body muted>{ONOOBI.slogan}</Body>
+          <Body muted>{ONUBI.slogan}</Body>
         </View>
         <View style={{ gap: spacing(3) }}>
           <Field label={t('auth.username_or_email')} value={id} onChangeText={setId} placeholder="MarceloSW"

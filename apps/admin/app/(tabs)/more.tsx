@@ -2,7 +2,7 @@ import React from 'react';
 import { View } from 'react-native';
 import { router } from 'expo-router';
 import {
-  Body, Card, Chip, CompanyLogo, Label, ListItem, Row, Screen, Segmented, Signature, LANGS, ONOOBI,
+  Body, Card, Chip, CompanyLogo, Label, ListItem, Row, Screen, Segmented, Signature, LANGS, ONUBI,
   confirmAsk, useAuth, useI18n, useTheme, spacing,
 } from '@statewide/shared';
 import type { Permission } from '@statewide/shared';
@@ -54,7 +54,7 @@ export default function More() {
                 icon={m.company_id === companyId ? 'checkmark-circle' : 'business-outline'}
                 onPress={() => { switchCompany(m.company_id); router.replace('/'); }} />
             ))}
-            {isPlatformAdmin && <ListItem title="ONOOBI Super Admin" icon="planet-outline" onPress={() => router.push('/platform')} />}
+            {isPlatformAdmin && <ListItem title="ONUBI Super Admin" icon="planet-outline" onPress={() => router.push('/platform')} />}
           </Card>
         </>
       )}
@@ -75,7 +75,7 @@ export default function More() {
         }} />
       </Card>
       <Signature />
-      <Label>{`${ONOOBI.name} ${ONOOBI.version}`}</Label>
+      <Label>{`${ONUBI.name} ${ONUBI.version}`}</Label>
     </Screen>
   );
 }

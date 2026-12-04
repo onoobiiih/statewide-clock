@@ -3,7 +3,7 @@ import type { ExpoConfig } from 'expo/config';
 const RED = '#D7262E';
 
 const config: ExpoConfig = {
-  name: 'ONOOBI Timesheet',
+  name: 'ONUBI Timesheet',
   slug: 'onoobi-timesheet',
   scheme: 'onoobitimesheet',
   version: '1.0.0',
@@ -16,7 +16,7 @@ const config: ExpoConfig = {
     supportsTablet: false,
     infoPlist: {
       NSLocationWhenInUseUsageDescription:
-        'ONOOBI Timesheet checks that you are at an authorized job site when you clock in.',
+        'ONUBI Timesheet checks that you are at an authorized job site when you clock in.',
       NSLocationAlwaysAndWhenInUseUsageDescription:
         'While you are clocked in, your location is shared with your employer so your team can be coordinated. Tracking stops when you clock out.',
       NSCameraUsageDescription: 'Used for the optional selfie verification when you clock in or out.',
@@ -35,8 +35,8 @@ const config: ExpoConfig = {
     bundler: 'metro',
     output: 'single',          // single-page app: deploy dist/ to any static host
     favicon: './assets/favicon.png',
-    name: 'ONOOBI Timesheet',
-    shortName: 'ONOOBI',
+    name: 'ONUBI Timesheet',
+    shortName: 'ONUBI',
     themeColor: RED,
     backgroundColor: '#FFFFFF',
   },

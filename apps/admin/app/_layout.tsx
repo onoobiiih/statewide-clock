@@ -10,9 +10,9 @@ import PendingCompany from '../src/PendingCompany';
 
 /**
  * Routes:
- *  (public)/*      ONOOBI landing page, company registration, sign in   — no session
+ *  (public)/*      ONUBI landing page, company registration, sign in   — no session
  *  (tabs)/*        Company Admin (branded with the selected company)    — staff of a company
- *  platform/*      ONOOBI Super Admin                                   — platform admins only
+ *  platform/*      ONUBI Super Admin                                   — platform admins only
  */
 function Gate() {
   const { session, profile, loading, company, isPlatformAdmin, memberships } = useAuth();

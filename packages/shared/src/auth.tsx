@@ -54,7 +54,7 @@ export const LAST_CODE = 'onoobi.lastCompanyCode';
 /**
  * Loads the person, their memberships (one per company) and the selected company.
  * - Employee app: any active membership.
- * - Admin app: owner/admin/manager/supervisor membership, or ONOOBI platform admin.
+ * - Admin app: owner/admin/manager/supervisor membership, or ONUBI platform admin.
  * The selected company's branding is applied to the whole UI immediately.
  */
 export function AuthProvider({ app, children }: { app: AppKind; children: React.ReactNode }) {

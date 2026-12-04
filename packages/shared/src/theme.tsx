@@ -4,16 +4,16 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { ShiftStatus } from './types';
 import { ensureContrast, mix, onColor, readableFill, shade, isHex } from './colors';
 
-/** ONOOBI platform identity (used on public pages and when no company brand is loaded). */
-export const ONOOBI = {
-  name: 'ONOOBI Timesheet',
-  company: 'ONOOBI Technologies',
-  signature: 'Powered by ONOOBI Technologies',
+/** ONUBI platform identity (used on public pages and when no company brand is loaded). */
+export const ONUBI = {
+  name: 'ONUBI Timesheet',
+  company: 'ONUBI Solutions',
+  signature: 'Powered by ONUBI Solutions',
   slogan: 'Your Workforce. Your Time. Your Control.',
   version: '3.0 — Multi-Company Workforce Management',
-  primary: '#4F46E5',
-  secondary: '#0F172A',
-  accent: '#06B6D4',
+  primary: '#1D5FE0',     // ONUBI blue (logo swoosh)
+  secondary: '#0B1533',   // ONUBI navy (logo lettering)
+  accent: '#12B8F0',      // ONUBI cyan highlight
 };
 
 export interface Brand {
@@ -27,9 +27,9 @@ export interface Brand {
 type Mode = 'light' | 'dark';
 
 function buildTheme(mode: Mode, brand: Brand) {
-  const p = readableFill(isHex(brand.primary ?? '') ? brand.primary! : ONOOBI.primary);
-  const s = isHex(brand.secondary ?? '') ? brand.secondary! : ONOOBI.secondary;
-  const a = isHex(brand.accent ?? '') ? brand.accent! : ONOOBI.accent;
+  const p = readableFill(isHex(brand.primary ?? '') ? brand.primary! : ONUBI.primary);
+  const s = isHex(brand.secondary ?? '') ? brand.secondary! : ONUBI.secondary;
+  const a = isHex(brand.accent ?? '') ? brand.accent! : ONUBI.accent;
   const light = mode === 'light';
   const bg = light ? '#F7F7F8' : '#0B0D12';
   const card = light ? '#FFFFFF' : '#14161D';

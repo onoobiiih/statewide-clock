@@ -45,7 +45,7 @@ export default function PlatformHome() {
 
   return (
     <Screen refreshing={loading} onRefresh={load}>
-      <Title sub={t('platform.subtitle')}>ONOOBI Super Admin</Title>
+      <Title sub={t('platform.subtitle')}>ONUBI Super Admin</Title>
       {err && <Banner tone="danger" text={err} />}
       {stats && (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing(3) }}>

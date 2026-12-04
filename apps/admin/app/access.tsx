@@ -5,7 +5,7 @@ import * as Clipboard from 'expo-clipboard';
 import QRCode from 'react-native-qrcode-svg';
 import {
   Banner, Body, Button, CompanyLogo, Label, Row, Screen, Signature, brandingUrl,
-  useAuth, useI18n, useTheme, spacing, radius, ONOOBI,
+  useAuth, useI18n, useTheme, spacing, radius, ONUBI,
 } from '@statewide/shared';
 import { takeAccess, setAccess } from '../src/accessStore';
 import { printHtml } from '../src/exporters';
@@ -64,7 +64,7 @@ export default function Access() {
       <ol>
         <li>${esc(t('access.step1'))}</li><li>${esc(t('access.step2'))}</li><li>${esc(t('access.step3'))}</li><li>${esc(t('access.step4'))}</li>
       </ol>
-      <footer>${esc(ONOOBI.signature)}</footer></body></html>`;
+      <footer>${esc(ONUBI.signature)}</footer></body></html>`;
     printHtml(html, `Welcome-${a.username}.pdf`);
   };
 

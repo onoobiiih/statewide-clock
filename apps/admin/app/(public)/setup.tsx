@@ -3,7 +3,7 @@ import { Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { Banner, Body, Button, Card, Field, Logo, Screen, Signature, errorText, supabase, useAuth, useI18n, useTheme, spacing } from '@statewide/shared';
 
-/** One-time creation of the first ONOOBI Super Admin (needs the setup code; closes itself afterwards). */
+/** One-time creation of the first ONUBI Super Admin (needs the setup code; closes itself afterwards). */
 export default function Setup() {
   const { t, lang } = useI18n();
   const { theme } = useTheme();
@@ -37,7 +37,7 @@ export default function Setup() {
     <Screen>
       <View style={{ maxWidth: 480, width: '100%', alignSelf: 'center', gap: spacing(4), paddingTop: spacing(6) }}>
         <Logo size={30} />
-        <Text style={{ fontSize: 26, fontWeight: '800', color: theme.text }}>ONOOBI Super Admin</Text>
+        <Text style={{ fontSize: 26, fontWeight: '800', color: theme.text }}>ONUBI Super Admin</Text>
         <Body muted>{t('setup.subtitle')}</Body>
         {open === false ? (
           <Banner tone="info" text={t('setup.closed')} />

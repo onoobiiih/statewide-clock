@@ -1,13 +1,13 @@
-# ONOOBI Timesheet — 3.0 Multi-Company Workforce Management
+# ONUBI Timesheet — 3.0 Multi-Company Workforce Management
 
-**Your Workforce. Your Time. Your Control.** · Powered by ONOOBI Technologies
+**Your Workforce. Your Time. Your Control.** · Powered by ONUBI Solutions
 
 Plataforma de ponto e gestão de equipes **multiempresa**: cada empresa se cadastra, recebe um **ID da empresa** (ex.: `SW-10482`),
 aplica sua própria identidade visual e cadastra seus funcionários. Os dados de cada empresa ficam isolados no banco (RLS por `company_id`).
 
 | Ambiente | Onde | Quem usa |
 |---|---|---|
-| **ONOOBI Super Admin** | `apps/admin` → `/platform` | equipe ONOOBI (tabela `platform_admins`) |
+| **ONUBI Super Admin** | `apps/admin` → `/platform` | equipe ONUBI (tabela `platform_admins`) |
 | **Painel da empresa** | `apps/admin` | proprietário, administradores, gerentes, supervisores |
 | **App do funcionário** | `apps/employee` | funcionários (login: ID da empresa + usuário, ou e-mail) |
 
