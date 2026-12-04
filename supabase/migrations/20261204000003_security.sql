@@ -100,6 +100,6 @@ begin
   if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
     alter publication supabase_realtime add table
       public.shifts, public.time_events, public.location_pings, public.notifications,
-      public.correction_requests, public.work_sites, public.site_assignments;
+      public.correction_requests, public.work_sites, public.site_assignments, public.profiles;
   end if;
 end $$;
