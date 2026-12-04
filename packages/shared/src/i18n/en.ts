@@ -557,4 +557,11 @@ export const en = {
   'sub.unlimited': "unlimited",
   'sub.your_plan': "Your current plan",
   'sub.request': "Request this plan",
+  'setup.subtitle': "Create the first ONOOBI Super Admin account with the setup code. This page works only once.",
+  'setup.code': "Setup code",
+  'setup.create': "Create Super Admin",
+  'setup.closed': "The Super Admin has already been created. Sign in with that account.",
+  'setup.password_rule': "Use at least 10 characters with letters and numbers.",
+  'error.setup_closed': "The Super Admin has already been created.",
+  'error.invalid_setup_code': "Invalid setup code.",
 };

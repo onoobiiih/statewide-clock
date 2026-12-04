@@ -28,14 +28,14 @@ function Gate() {
   useEffect(() => {
     if (loading) return;
     if (!authed && !inPublic) router.replace('/welcome');
-    else if (authed && inPublic) router.replace(memberships.length ? '/' : '/platform');
+    else if (authed && inPublic && segments[1] !== 'signup' && segments[1] !== 'setup') router.replace(memberships.length ? '/' : '/platform');
     else if (authed && inPlatform && !isPlatformAdmin) router.replace('/');
     else if (authed && !inPlatform && !memberships.length && isPlatformAdmin) router.replace('/platform');
   }, [loading, authed, inPublic, inPlatform, isPlatformAdmin, memberships.length]);
 
   if (loading) return <Loading />;
   if (authed && profile!.must_change_password) return <ChangePasswordScreen />;
-  if (authed && !inPlatform && company?.status === 'pending') return <PendingCompany />;
+  if (authed && !inPlatform && !inPublic && company?.status === 'pending') return <PendingCompany />;
 
   return (
     <Stack screenOptions={{

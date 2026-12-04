@@ -12,8 +12,7 @@ aplica sua própria identidade visual e cadastra seus funcionários. Os dados de
 | **App do funcionário** | `apps/employee` | funcionários (login: ID da empresa + usuário, ou e-mail) |
 
 ### Novidades da 3.0 (etapa 1)
-- Banco multiempresa (`companies`, `memberships`, `plans`, `platform_settings`, `support_sessions`) — migração `…0005_multitenant.sql`
-  preserva todos os dados da StateWide como primeira empresa (`SW-10482`), com cópia em `backup_v2`.
+- Banco multiempresa (`companies`, `memberships`, `plans`, `platform_settings`, `support_sessions`) — migração `…0005_multitenant.sql`.
 - Cadastro público de empresas (Edge Function `register-company`), aprovação manual ou automática.
 - Identidade visual por empresa: logos, cores extraídas do logo, contraste automático (WCAG), estilo dos botões, pré-visualização.
 - Funções: owner / admin / manager / supervisor / employee, com permissões ajustáveis.
@@ -22,14 +21,9 @@ aplica sua própria identidade visual e cadastra seus funcionários. Os dados de
 - Assinaturas: planos e limites reais; pagamento online (Stripe) ainda **não** conectado — nenhuma cobrança é simulada.
 
 ### Criar o primeiro Super Admin
-1. Supabase → Authentication → **Add user** (seu e-mail e senha, "Auto confirm").
-2. SQL Editor:
-```sql
-insert into public.profiles (id, full_name, email, must_change_password)
-  select id, 'ONOOBI Technologies', email, false from auth.users where email = 'SEU@EMAIL';
-insert into public.platform_admins (user_id) select id from auth.users where email = 'SEU@EMAIL';
-```
-3. Entre no painel com esse e-mail (sem ID da empresa) → você cai no **ONOOBI Super Admin**.
+Abra `/setup` no painel (ex.: `https://onoobi-timesheet-admin.onrender.com/setup`), digite o **código de configuração**,
+seu nome, e-mail e senha. A página só funciona uma vez: depois que o Super Admin existe, ela se fecha.
+Para gerar um novo código (só enquanto não houver Super Admin): grave o SHA-256 dele em `public.platform_setup`.
 
 Recomendado: Authentication → Sign In / Providers → desligar **Allow new users to sign up** (o cadastro passa pela Edge Function).
 

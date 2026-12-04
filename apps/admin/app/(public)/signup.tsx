@@ -23,7 +23,7 @@ export default function Signup() {
     owner_name: '', admin_contact_name: '', email: '', password: '', password2: '',
     language: lang, timezone: 'America/New_York', currency: 'USD', plan_code: params.plan ?? 'starter',
     ein: '', license_number: '', insurance_info: '', payment_preference: 'card', billing_email: '', billing_address: '',
-    accept_terms: false, website_confirm: '',
+    accept_terms: false,
   });
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -131,8 +131,6 @@ export default function Signup() {
             <Row gap={1} style={{ flexWrap: 'wrap' }}>
               {US_STATES.map((s) => <Chip key={s} label={s} selected={f.state === s} onPress={() => set('state', s)} />)}
             </Row>
-            {/* honeypot (hidden from people) */}
-            <View style={{ height: 0, overflow: 'hidden' }}><Field value={f.website_confirm} onChangeText={(v) => set('website_confirm', v)} /></View>
             {err ? <Banner tone="danger" text={err} /> : null}
             <Button title={t('common.continue')} big onPress={next} />
           </View>

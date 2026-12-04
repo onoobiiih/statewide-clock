@@ -28,9 +28,6 @@ Deno.serve(async (req) => {
   let b: Record<string, any>;
   try { b = await req.json(); } catch { return json({ error: "invalid_json" }, 400); }
 
-  // Honeypot field: real people never fill it
-  if (str(b.website_confirm)) return json({ ok: true, code: "XX-00000", status: "pending" });
-
   const { data: ps } = await admin.from("platform_settings").select("maintenance_mode").eq("id", 1).single();
   if (ps?.maintenance_mode) return json({ error: "maintenance" }, 503);
 

@@ -559,4 +559,11 @@ export const pt: Record<keyof typeof en, string> = {
   'sub.unlimited': "ilimitado",
   'sub.your_plan': "Seu plano atual",
   'sub.request': "Solicitar este plano",
+  'setup.subtitle': "Crie a primeira conta ONOOBI Super Admin com o código de configuração. Esta página funciona uma única vez.",
+  'setup.code': "Código de configuração",
+  'setup.create': "Criar Super Admin",
+  'setup.closed': "O Super Admin já foi criado. Entre com essa conta.",
+  'setup.password_rule': "Use pelo menos 10 caracteres com letras e números.",
+  'error.setup_closed': "O Super Admin já foi criado.",
+  'error.invalid_setup_code': "Código de configuração inválido.",
 };
